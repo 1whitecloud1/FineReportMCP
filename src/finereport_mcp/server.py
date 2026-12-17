@@ -1,0 +1,671 @@
+"""FineReport 11.x 个人版 FastMCP Server（stdio）。"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import shutil
+from datetime import datetime
+from typing import Any
+
+from fastmcp import FastMCP
+
+from . import api_contract
+from .storage import bounded_json
+from .config import (
+    Settings,
+    read_finedb_datasources,
+    resolve_viewlet_path,
+    to_viewlet_relpath,
+)
+from .data_columns import BindingConflict
+from .column_refs import ReferenceConflict
+from . import __version__, datasets, cells, floats, cell_widgets, cell_rules, column_tools, chart_tools, writeback_tools, param_tools, sheet_tools, fvs_tools, fvs_io, interactions
+from . import exports, print_tools
+from . import acceptance, transactions
+from . import online_tools, publishing, layouts, file_datasets, history_tools
+from .catalog import search
+from .fvs import Board, edit_fvs, inspect_fvs
+from .db_probe import dry_run_sql, probe_database
+from .gates import run_js_gate, run_sql_gate
+from .xml_validation import validate_xml_info
+from .grid_engine import build_cpt_from_spec, edit_cpt_grid, inspect_grid
+from .preview_client import check_service_alive, preview_check, preview_screenshot
+from .xml_engine import (
+    clone_template,
+    create_cpt_from_sql,
+    inspect_template,
+    next_version_viewlet,
+    patch_dataset_sql,
+    patch_js_event,
+    upsert_param,
+)
+
+mcp = FastMCP(
+    "finereport-mcp",
+    version=__version__,
+    mask_error_details=True,
+    instructions=(
+        f"FineReport 本机增强版 {__version__}。用 fr_search_templates 搜索母版，先 inspect 再编辑。"
+        "CPT 用 fr_build_cpt / fr_edit_cpt_grid，FVS 用 fr_build_fvs / fr_edit_fvs。"
+        "大屏用 fr_manage_fvs_pages 与 fr_manage_fvs_resources 检查，空白模板用 fr_create_blank_fvs。"
+        "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。"
+        "同一 CPT 跨模块用 fr_apply_changeset 预检，确认源和计划两项哈希后仅另存一次。"
+        "交付前用 fr_diff_template、fr_validate_native 核对，导出用 fr_export_report；未授权不得声称预览通过。"
+        "在线模板使用 online:ID，服务器数据集使用 server:ID；无授权接口绝不以本地数据代替。"
+        "平台发布、挂载和调度仅开放本地预检；不提供写入、分发或回退。"
+        "工作表先 fr_manage_sheets，聚合分块单独用 fr_manage_report_blocks。"
+        "历史 FRM 新工具只做审计和差异；文件数据用 fr_probe_file_dataset 再导入快照。手机与打印分开调整。"
+        "参数联动先 fr_inspect_param_panel，引用变更先 dry_run。"
+        "CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback。仅配置，绝不执行提交。"
+        "CPT 图表用 fr_inspect_chart、fr_list_chart_types 和 fr_create_chart / fr_edit_chart。"
+        "CPT 数据列先 fr_inspect_data_column，再用 fr_manage_data_column_batch 预检与另存。"
+        "CPT 单元格先 fr_inspect_cell_properties 和 fr_inspect_cell_interactions，悬浮元素先 fr_list_float_elements。"
+        "管理数据集先 fr_list_datasets 和 fr_check_dataset_dependencies。数据库查询、内置、Excel、关联、树均有独立操作。"
+        "只以 reportlets 相对路径另存新文件，不覆盖原版。写完用 fr_validate_template 回读，"
+        "CPT 用 csv、FVS 用 html 预览，无法登录时报告未验证，不能宣称已渲染。不要索取或回显密码。"
+    ),
+)
+
+
+mcp.add_middleware(api_contract.RequestBoundary(mcp))
+
+
+def register(fn):
+    return api_contract.register(mcp, fn)
+
+
+def _coerce_json_arg(val: Any, expected_type: type, name: str) -> Any:
+    if val is None:
+        return None
+    if isinstance(val, expected_type):
+        return val
+    if isinstance(val, str):
+        try:
+            parsed = bounded_json(val)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{name} 不是合法的 JSON: {exc}") from exc
+        if not isinstance(parsed, expected_type):
+            raise ValueError(f"{name} 解析后类型必须为 {expected_type.__name__}")
+        return parsed
+    raise ValueError(f"{name} 参数类型必须为 {expected_type.__name__} 或 JSON 字符串")
+
+
+def _list_templates_impl(
+    subdir: str = "",
+    ext: str = "all",
+    limit: int = 100,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    cfg = settings or Settings.load()
+    if cfg.reportlets_dir is None:
+        return {"reportlets_dir": "", "count": 0, "templates": [], "error": "未配置 FR_REPORTLETS_DIR 或 FR_HOME"}
+    root = cfg.reportlets_dir.resolve()
+    if subdir.strip():
+        cleaned = subdir.strip().replace("\\", "/").lstrip("/")
+        if ".." in cleaned.split("/"):
+            raise ValueError("非法 subdir 参数，禁止 '..' 穿越")
+        base = (root / cleaned).resolve()
+        base.relative_to(root)
+    else:
+        base = root
+
+    if not base.is_dir():
+        return {"reportlets_dir": str(root), "count": 0, "templates": [], "error": f"目录不存在: {base}"}
+
+    wanted = {"cpt", "frm", "fvs"} if ext == "all" else {ext.lower().lstrip(".")}
+    items: list[dict[str, Any]] = []
+    for p in sorted(base.rglob("*")):
+        if not p.is_file():
+            continue
+        suf = p.suffix.lower().lstrip(".")
+        if suf not in wanted:
+            continue
+        st = p.stat()
+        items.append(
+            {
+                "viewlet": to_viewlet_relpath(p, cfg),
+                "type": suf,
+                "size_bytes": st.st_size,
+                "modified_at": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+            }
+        )
+        if len(items) >= max(1, min(limit, 500)):
+            break
+
+    return {
+        "reportlets_dir": str(root),
+        "subdir": subdir,
+        "ext": ext,
+        "count": len(items),
+        "templates": items,
+    }
+
+
+@register
+def fr_env_status() -> dict[str, Any]:
+    """检查 FineReport 11.x 目录、内置预览服务、脱敏数据连接、内置门禁与鉴权配置状态。"""
+    cfg = Settings.load()
+    datasources = read_finedb_datasources(cfg)
+    preview = check_service_alive(cfg)
+    ext_frm = bool(cfg.frm_skill_dir and (cfg.frm_skill_dir / "scripts" / "validate_frm.py").is_file())
+    return {
+        "mcp_version": __version__,
+        "contract": api_contract.capabilities(),
+        "release_version": cfg.release_version,
+        "demo_mode": "hsqldb_snapshot_sqlite_readonly" if cfg.demo_db and cfg.demo_db.suffix == ".script" else "sqlite_readonly",
+        "fr_home_exists": bool(cfg.fr_home and cfg.fr_home.is_dir()),
+        "reportlets_dir": str(cfg.reportlets_dir) if cfg.reportlets_dir else "",
+        "reportlets_exists": bool(cfg.reportlets_dir and cfg.reportlets_dir.is_dir()),
+        "demo_db": str(cfg.demo_db) if cfg.demo_db else "",
+        "demo_db_exists": bool(cfg.demo_db and cfg.demo_db.is_file()),
+        "preview_service": preview,
+        "preview_auth_configured": bool(cfg.fr_username and cfg.fr_password),
+        "datasources": datasources,
+        "gates": {
+            "builtin_validators": True,
+            "external_frm_validator": ext_frm,
+            "node_available": shutil.which("node") is not None,
+            "playwright_available": importlib.util.find_spec("playwright") is not None,
+            "sqlalchemy_available": importlib.util.find_spec("sqlalchemy") is not None,
+            "external_readonly_dsn_configured": bool(cfg.readonly_dsn),
+        },
+    }
+
+
+@register
+def fr_list_templates(subdir: str = "", ext: str = "all", limit: int = 100) -> dict[str, Any]:
+    """列出 reportlets 目录下可用的 .cpt / .frm / .fvs 模板及 viewlet 相对路径。"""
+    return _list_templates_impl(subdir=subdir, ext=ext, limit=limit)
+
+
+@register
+def fr_inspect_template(viewlet: str) -> dict[str, Any]:
+    """解析 .cpt / .frm / .fvs 为结构化摘要（数据集 SQL、参数、控件、JS 事件与卫生状态）。"""
+    cfg = Settings.load()
+    target = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    info = inspect_template(target)
+    info["viewlet"] = to_viewlet_relpath(target, cfg)
+    return info
+
+
+@register
+def fr_clone_template(source_viewlet: str, target_viewlet: str) -> dict[str, Any]:
+    """从现有母版/模板安全克隆新文件（目标已存在时拒绝覆盖），保持 UTF-8 无 BOM 与 LF。"""
+    cfg = Settings.load()
+    src = resolve_viewlet_path(source_viewlet, cfg, must_exist=True)
+    dst = resolve_viewlet_path(target_viewlet, cfg, must_exist=False)
+    res = clone_template(src, dst)
+    res["source_viewlet"] = to_viewlet_relpath(src, cfg)
+    res["target_viewlet"] = to_viewlet_relpath(dst, cfg)
+    return res
+
+
+@register
+def fr_patch_dataset_sql(
+    viewlet: str,
+    dataset_name: str,
+    new_sql: str,
+    database_name: str | None = None,
+    params: list[str] | None = None,
+    sql_mode: str = "dataset",
+    allow_placeholders: bool = False,
+    output_viewlet: str | None = None,
+) -> dict[str, Any]:
+    """先跑 SQL 静态门禁（FAIL 阻断），再定点替换数据集 SQL 并输出为新版本模板文件。"""
+    cfg = Settings.load()
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+
+    gate = run_sql_gate(
+        new_sql,
+        params=params,
+        mode=sql_mode,
+        allow_placeholders=allow_placeholders,
+        settings=cfg,
+    )
+    if not gate["passed"]:
+        return {
+            "ok": False,
+            "blocked_by_gate": True,
+            "viewlet": to_viewlet_relpath(src, cfg),
+            "dataset": dataset_name,
+            "gate": gate,
+        }
+
+    out_rel = output_viewlet or next_version_viewlet(to_viewlet_relpath(src, cfg), cfg.reportlets_dir)
+    dst = resolve_viewlet_path(out_rel, cfg, must_exist=False)
+    if dst.suffix.lower() != src.suffix.lower():
+        raise ValueError('目标模板类型必须与来源一致')
+    if src.suffix.lower() == '.fvs':
+        patch_res = edit_fvs(src, dst, [{'op': 'set_dataset', 'dataset': dataset_name,
+                                          'sql': new_sql, 'database_name': database_name}])
+    else:
+        try:
+            patch_res = patch_dataset_sql(src, dst, dataset_name, new_sql, database_name=database_name)
+        except ReferenceConflict as exc:
+            return {"ok": False, "status": "blocked", "code": "D002", "error": str(exc),
+                    "conflicts": getattr(exc, "conflicts", []), "gate": gate,
+                    "source_viewlet": to_viewlet_relpath(src, cfg), "dataset": dataset_name}
+    return {
+        "ok": True,
+        "source_viewlet": to_viewlet_relpath(src, cfg),
+        "output_viewlet": to_viewlet_relpath(dst, cfg),
+        "reminder": "请在设计器中重新打开 output_viewlet 文件预览，避免旧版标签页保存时覆盖磁盘文件",
+        "gate": gate,
+        "patch": patch_res,
+    }
+
+
+def _xml_output(src, output_viewlet, cfg):
+    if src.suffix.lower() not in ('.cpt', '.frm'):
+        raise ValueError('此操作仅适用于 CPT / FRM，FVS 请用 fr_edit_fvs')
+    out_rel = output_viewlet or next_version_viewlet(to_viewlet_relpath(src, cfg), cfg.reportlets_dir)
+    dst = resolve_viewlet_path(out_rel, cfg, must_exist=False)
+    if dst.suffix.lower() != src.suffix.lower():
+        raise ValueError('目标模板类型必须与来源一致')
+    return dst
+
+
+@register
+def fr_patch_js_event(
+    viewlet: str,
+    target_widget: str,
+    event_type: str,
+    js_code: str,
+    allow_domains: list[str] | None = None,
+    insert_if_missing: bool = True,
+    output_viewlet: str | None = None,
+) -> dict[str, Any]:
+    """先跑 JS 门禁（node --check + J02-J11，FAIL 阻断），再定点替换或新增控件事件 JS 并输出新版本文件。"""
+    cfg = Settings.load()
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+
+    dst = _xml_output(src, output_viewlet, cfg)
+    # 若 JS 头部未写事件类型注释，自动补充以便粘贴与 J08 门禁追踪
+    head = "\n".join(js_code.splitlines()[:8])
+    kind = src.suffix.lower().lstrip(".")
+    normalized_js = js_code
+    if "事件类型" not in head:
+        normalized_js = f"// 事件类型：{event_type} | 位置：{target_widget}（{kind}）\n{js_code}"
+
+    gate = run_js_gate(normalized_js, allow_domains=allow_domains, settings=cfg)
+    if not gate["passed"]:
+        return {
+            "ok": False,
+            "blocked_by_gate": True,
+            "viewlet": to_viewlet_relpath(src, cfg),
+            "widget": target_widget,
+            "event_type": event_type,
+            "gate": gate,
+        }
+
+    patch_res = patch_js_event(
+        src,
+        dst,
+        target_widget,
+        event_type,
+        normalized_js,
+        insert_if_missing=insert_if_missing,
+    )
+    return {
+        "ok": True,
+        "source_viewlet": to_viewlet_relpath(src, cfg),
+        "output_viewlet": to_viewlet_relpath(dst, cfg),
+        "reminder": "请在设计器中重新打开 output_viewlet 文件并结合浏览器 F12 实机复核交互",
+        "gate": gate,
+        "patch": patch_res,
+    }
+
+
+@register
+def fr_create_cpt_from_sql(
+    output_viewlet: str,
+    sql: str,
+    columns: list[str],
+    database_name: str = "FRDemo",
+    dataset_name: str = "ds1",
+    title: str = "",
+    column_labels: dict[str, str] | None = None,
+    params: list[dict[str, str]] | None = None,
+    detail_mode: str = "list",
+    allow_placeholders: bool = False,
+) -> dict[str, Any]:
+    """从 SQL 与字段清单新建标准 .cpt 报表（强制先过 SQL 门禁，禁止覆盖已存在文件）。"""
+    cfg = Settings.load()
+    dst = resolve_viewlet_path(output_viewlet, cfg, must_exist=False)
+    if dst.suffix.lower() != ".cpt":
+        raise ValueError("output_viewlet 必须以 .cpt 结尾")
+
+    param_names = [str(p["name"]).strip() for p in params if p.get("name")] if params else None
+    gate = run_sql_gate(
+        sql,
+        params=param_names,
+        mode="dataset",
+        allow_placeholders=allow_placeholders,
+        settings=cfg,
+    )
+    if not gate["passed"]:
+        return {
+            "ok": False,
+            "blocked_by_gate": True,
+            "output_viewlet": to_viewlet_relpath(dst, cfg),
+            "gate": gate,
+        }
+
+    created = create_cpt_from_sql(
+        dst,
+        sql,
+        columns,
+        database_name=database_name,
+        dataset_name=dataset_name,
+        title=title,
+        column_labels=column_labels,
+        params=params,
+        detail_mode=detail_mode,
+        release_version=cfg.release_version,
+    )
+    return {
+        "ok": True,
+        "output_viewlet": to_viewlet_relpath(dst, cfg),
+        "gate": gate,
+        "created": created,
+    }
+
+
+@register
+def fr_upsert_param(
+    viewlet: str,
+    param_name: str,
+    default_value: str | int | float | bool | list[str] | None = param_tools.Omitted(""),
+    dataset_name: str | None = None,
+    widget_type: str = param_tools.Omitted("text"),
+    label: str | None = None,
+    output_viewlet: str | None = None,
+    layers: list[str] | None = None,
+    dry_run: bool = False,
+    expected_source_sha256: str | None = None,
+) -> dict[str, Any]:
+    """同步 dataset/template/widget，可传 layers 子集；CPT 省略类型、默认值时保留已有设置。显式支持 checkbox_group 与 combo_checkbox 互换，其他不兼容换型拒绝；dry_run 仅预检。"""
+    cfg = Settings.load()
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    dst = _xml_output(src, output_viewlet, cfg)
+    if src.suffix.lower() == '.cpt':
+        return param_tools.upsert(viewlet, param_name, default_value, dataset_name, widget_type,
+                                  label, output_viewlet, layers, dry_run, expected_source_sha256)
+    if not isinstance(default_value, str):
+        raise ValueError('非 CPT 模板仅接受文本默认值')
+    if layers is not None or dry_run or expected_source_sha256 is not None:
+        raise ValueError('分层同步与预检仅支持 CPT')
+    res = upsert_param(
+        src,
+        dst,
+        param_name,
+        default_value=default_value,
+        dataset_name=dataset_name,
+        widget_type=widget_type,
+        label=label,
+    )
+    return {
+        "ok": True,
+        "source_viewlet": to_viewlet_relpath(src, cfg),
+        "output_viewlet": to_viewlet_relpath(dst, cfg),
+        "reminder": "请在设计器中重新打开 output_viewlet 预览验证参数联动",
+        "param_sync": res,
+    }
+
+
+@register
+def fr_validate_template(viewlet: str, verbose: bool = False) -> dict[str, Any]:
+    """审计模板。FVS 返回 structure_passed、sql_passed、js_passed，三者均通过时 passed 才为真。CPT/FRM 检查 SQL、JS、XML 和文件格式。"""
+    cfg = Settings.load()
+    target = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    if target.suffix.lower() == '.fvs':
+        try:
+            board = Board(target)
+            report = fvs_io.audit(board,verbose)
+            report['viewlet'] = to_viewlet_relpath(target, cfg)
+            return report
+        except Exception as exc:
+            return {'passed': False, 'structure_passed': False, 'viewlet': viewlet, 'error': str(exc)}
+    info = inspect_template(target, reportlets_dir=cfg.reportlets_dir)
+    if "error" in info:
+        return {"passed": False, "viewlet": to_viewlet_relpath(target, cfg), "inspect": info}
+
+    return validate_xml_info(info, target, cfg, verbose)
+
+
+@register
+def fr_inspect_grid(
+    viewlet: str,
+    row_start: int = 1,
+    row_end: int = 40,
+    col_start: str = "A",
+    col_end: str = "Z",
+    sheet: str | None = None,
+    block: int = 0,
+) -> dict[str, Any]:
+    """sheet 为工作表名，block 是从 0 开始的聚合报表分块。按行列窗口解析 .cpt 网格结构（单元格绑定、公式、分组/列表模式、父子格、冻结与纸张设置），用于增量改表。"""
+    cfg = Settings.load()
+    target = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    if target.suffix.lower() != '.cpt':
+        raise ValueError('网格工具仅支持 CPT')
+    res = inspect_grid(target, sheet=sheet, block=block, row_start=row_start, row_end=row_end, col_start=col_start, col_end=col_end)
+    res["viewlet"] = to_viewlet_relpath(target, cfg)
+    return res
+
+
+@register
+def fr_build_cpt(
+    output_viewlet: str,
+    spec: dict[str, Any] | str,
+) -> dict[str, Any]:
+    """根据通用语义 Spec（datasets + header_tree + cells + param_panel + page）生成 CPT。cells 如 [{"coord":"A1:C1","text":"销售","style":{"bold":true}}]。可加 charts 数组，字段与 set_chart 一致。"""
+    cfg = Settings.load()
+    parsed_spec = _coerce_json_arg(spec, dict, "spec")
+    dst = resolve_viewlet_path(output_viewlet, cfg, must_exist=False)
+    if dst.suffix.lower() != ".cpt":
+        raise ValueError("output_viewlet 必须以 .cpt 结尾")
+    res = build_cpt_from_spec(dst, parsed_spec, settings=cfg)
+    if res.get("ok"):
+        res["output_viewlet"] = to_viewlet_relpath(dst, cfg)
+    return res
+
+
+@register
+def fr_edit_cpt_grid(
+    viewlet: str,
+    operations: list[dict[str, Any]] | str,
+    output_viewlet: str | None = None,
+    sheet: str | None = None,
+) -> dict[str, Any]:
+    """每项用 op 指定操作，可覆盖 sheet、block。set_cell 用 coord 和 text/formula/ds_col，保留未指定属性。
+    数据列 ds_col 用 "数据集.字段" 或 {"ds": "数据集", "col": "字段"}。mode=list/group/summary，
+    aggregation=sum/count/average/min/max 仅限汇总。原列未指定的字段保留，expand 单独控制方向。
+    若条件引用无法核实（D002）或出现请求外差异（V001），整批不输出。
+    merge/unmerge 用 coord。set_dimensions 用 col_widths、row_heights。set_chart 用 coord、binding，可从
+    source_viewlet/source_sheet/source_coord 复制图表。另有 insert_column/attach_highlight/attach_hyperlink/set_page_layout。编辑时仅显式 auto_fit_paper=true 才自动扩纸。
+    """
+    cfg = Settings.load()
+    parsed_ops = _coerce_json_arg(operations, list, "operations")
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    out_rel = output_viewlet or next_version_viewlet(to_viewlet_relpath(src, cfg), cfg.reportlets_dir)
+    dst = resolve_viewlet_path(out_rel, cfg, must_exist=False)
+    try:
+        res = edit_cpt_grid(src, dst, parsed_ops, settings=cfg, sheet=sheet)
+    except BindingConflict as exc:
+        res = {"ok": False, "status": "blocked", "code": "D002", "conflict": exc.conflict}
+    res["source_viewlet"] = to_viewlet_relpath(src, cfg)
+    if res.get("ok"):
+        res["output_viewlet"] = to_viewlet_relpath(dst, cfg)
+    return res
+
+
+@register
+def fr_db_probe(
+    dialect: str = "sqlite",
+    action: str = "tables",
+    schema: str | None = None,
+    table: str | None = None,
+    date_column: str | None = None,
+    probe_start: str | None = None,
+    probe_end: str | None = None,
+) -> dict[str, Any]:
+    """只读探查数据库元数据（默认 SQLite 或本机 HSQLDB 演示库的内存快照；外部库无 DSN 时自动降级输出只读 SQL）。"""
+    return probe_database(
+        dialect=dialect,
+        action=action,
+        schema=schema,
+        table=table,
+        date_column=date_column,
+        probe_start=probe_start,
+        probe_end=probe_end,
+    )
+
+
+@register
+def fr_db_dry_run(
+    sql: str,
+    params: dict[str, Any] | None = None,
+    limit: int = 20,
+    dialect: str = "sqlite",
+) -> dict[str, Any]:
+    """FRDemo.script 使用只读 SQLite 内存快照，非原生 HSQL 方言。在只读库试跑 SELECT/WITH SQL（强制限制 <= 50 行），提前暴露语法/字段/空集问题。"""
+    return dry_run_sql(sql, params=params, limit=limit, dialect=dialect)
+
+
+@register
+def fr_preview_check(
+    viewlet: str,
+    params: dict[str, Any] | str | None = None,
+    format: str = "html",
+    timeout_sec: int = 15,
+    cookie: str | None = None,
+) -> dict[str, Any]:
+    """单请求校验个人版 localhost:8075 预览结果，诊断 11300001/出错页/CSV公式异常 并支持自动登录鉴权。"""
+    parsed_params = _coerce_json_arg(params, dict, "params")
+    return preview_check(
+        viewlet,
+        params=parsed_params,
+        fmt=format,
+        timeout_sec=timeout_sec,
+        cookie=cookie,
+    )
+
+
+@register
+def fr_preview_screenshot(
+    viewlet: str,
+    params: dict[str, Any] | None = None,
+    width: int = 1440,
+    height: int = 900,
+    wait_ms: int = 2500,
+) -> dict[str, Any]:
+    """可选增强（需 playwright）：无头打开本地预览页截图并收集前端 Console/Network 报错。"""
+    return preview_screenshot(viewlet, params=params, width=width, height=height, wait_ms=wait_ms)
+
+
+@register
+def fr_search_templates(query: str = '', ext: str = 'all', limit: int = 15,
+                        offset: int = 0, refresh: bool = False) -> dict[str, Any]:
+    """全库增量搜索。空格分隔多个关键词，匹配文件名、目录、数据集、工作表、字段和组件。ext 可设 cpt/fvs/frm。"""
+    return search(query, ext, limit, offset, refresh)
+
+
+@register
+def fr_inspect_fvs(viewlet: str, page: str | None = None, widget: str | None = None,
+                   offset: int = 0, limit: int = 60) -> dict[str, Any]:
+    """读取 FVS 页面、数据集、组件坐标、文本片段与图表绑定。page、widget 按唯一名称或 ID 选择。"""
+    cfg = Settings.load()
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    if src.suffix.lower() != '.fvs':
+        raise ValueError('请选择 .fvs 大屏')
+    return dict(inspect_fvs(src, page=page, widget=widget, offset=offset, limit=limit),
+                viewlet=to_viewlet_relpath(src, cfg))
+
+
+def _save_fvs(viewlet, output, operations, new):
+    cfg = Settings.load()
+    src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
+    rel = to_viewlet_relpath(src, cfg)
+    dst = resolve_viewlet_path(output or next_version_viewlet(rel, cfg.reportlets_dir), cfg)
+    result = edit_fvs(src, dst, _coerce_json_arg(operations, list, 'operations'), new_template=new)
+    return dict(result, source_viewlet=rel, output_viewlet=to_viewlet_relpath(dst, cfg))
+
+
+@register
+def fr_edit_fvs(viewlet: str, operations: list[dict[str, Any]] | str,
+                output_viewlet: str | None = None) -> dict[str, Any]:
+    """另存大屏。按 page（默认首页）、widget 的名称或 ID 定位。每项需 op。
+    set_canvas(width,height,theme), set_page(name,background), set_widget(widget,name,text,run,x,y,width,height,
+    color,font_size,bold,hide,image_from), copy_widget(widget,name), set_dataset(dataset,sql,database_name),
+    bind_chart(widget,index,dataset,category,series,values)。只传需改字段，values 为字段名数组。
+    """
+    return _save_fvs(viewlet, output_viewlet, operations, False)
+
+
+@register
+def fr_build_fvs(source_viewlet: str, output_viewlet: str,
+                 operations: list[dict[str, Any]] | str | None = None) -> dict[str, Any]:
+    """基于本机 .fvs 母版新建独立大屏，生成新模板 ID，operations 同 fr_edit_fvs，保留组件和资源关系。"""
+    return _save_fvs(source_viewlet, output_viewlet, [] if operations is None else operations, True)
+
+
+CELL_TOOLS = (
+    cells.fr_set_cell_properties,
+    cells.fr_set_cell_style,
+    cells.fr_set_cell_display,
+    cells.fr_set_cell_sort,
+    cells.fr_inspect_cell_properties,
+    cells.fr_inspect_cell_interactions,
+    floats.fr_list_float_elements,
+    floats.fr_add_float_element,
+    floats.fr_edit_float_element,
+    floats.fr_delete_float_element,
+    cell_widgets.fr_set_cell_widget,
+    cell_widgets.fr_set_widget_dictionary,
+    cell_widgets.fr_set_widget_validation,
+    cell_rules.fr_manage_hyperlinks,
+    cell_rules.fr_manage_cell_conditions,
+)
+
+for tool in (*datasets.TOOLS, *CELL_TOOLS, *column_tools.TOOLS, *chart_tools.TOOLS, *writeback_tools.TOOLS, *param_tools.TOOLS,
+             *sheet_tools.TOOLS, *fvs_tools.TOOLS, *exports.TOOLS, *print_tools.TOOLS, *acceptance.TOOLS, *transactions.TOOLS, *online_tools.TOOLS, *publishing.TOOLS, *layouts.TOOLS,
+             *file_datasets.TOOLS, *history_tools.TOOLS, *interactions.TOOLS):
+    register(tool)
+
+
+@mcp.resource("finereport://env/datasources")
+def resource_datasources() -> str:
+    """只读返回当前设计器 FineDB 已配置的数据连接名与方言（已脱敏）。"""
+    return json.dumps(read_finedb_datasources(), ensure_ascii=False, indent=2)
+
+
+@mcp.resource("finereport://templates/catalog")
+def resource_templates_catalog() -> str:
+    """只读返回 reportlets 目录下前 200 张模板清单。"""
+    return json.dumps(_list_templates_impl(limit=200), ensure_ascii=False, indent=2)
+
+
+@mcp.resource("finereport://online/templates")
+def resource_online_templates() -> str:
+    """只读在线模板目录，离线明确返回 not_verified。"""
+    return json.dumps(online_tools.fr_list_online_templates(), ensure_ascii=False)
+
+
+@mcp.resource("finereport://online/datasets")
+def resource_online_datasets() -> str:
+    """只读服务器数据集目录。"""
+    return json.dumps(online_tools.fr_list_online_datasets(), ensure_ascii=False)
+
+
+@mcp.resource("finereport://online/connections")
+def resource_online_connections() -> str:
+    """只列可见的在线连接名。"""
+    return json.dumps(online_tools.fr_check_online_connection(), ensure_ascii=False)
+
+
+def main() -> None:
+    mcp.run(transport="stdio", show_banner=False)
+
+
+if __name__ == "__main__":
+    main()

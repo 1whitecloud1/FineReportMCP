@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "finereport-mcp"
+version = "1.0.0"
+description = "FineReport 11.x MCP Server：模板解析、新建报表、参数同步、内置门禁校验、只读库探查、图形配置与独立 EXE"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [{name = "HoneybadgerOvO"}]
+requires-python = ">=3.10"
+keywords = ["finereport", "mcp", "fastmcp", "bi", "reporting"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+  "fastmcp==3.4.15",
+  "jsonschema>=4.22,<5",
+  "lxml>=5,<7",
+  "openpyxl>=3.1.5,<4",
+  "xlrd>=2.0.2,<3",
+  "defusedxml>=0.7.1",
+  "Pillow>=11.3,<14",
+]
+
+[project.optional-dependencies]
+db = ["sqlalchemy>=2.0"]
+browser = ["playwright>=1.45"]
+test = ["pytest>=8,<10"]
+build = ["pyinstaller>=6.0"]
+
+[project.scripts]
+finereport-mcp = "finereport_mcp.server:main"
+finereport-mcp-setup = "finereport_mcp.setup_cli:main"
+finereport-mcp-gui = "finereport_mcp.setup_gui:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.setuptools.package-data]
+finereport_mcp = ["api_contract.json"]
+
+[tool.setuptools.data-files]
+"share/finereport_mcp/native" = ["scripts/CheckNativeStructure.java", "scripts/CheckNativeValidation.java"]

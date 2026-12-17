@@ -1,0 +1,3108 @@
+{
+  "name": "finereport-mcp",
+  "version": "1.0.0",
+  "schema_version": "1.0.0",
+  "platform_write": false,
+  "resources": [
+    "finereport://env/datasources",
+    "finereport://online/connections",
+    "finereport://online/datasets",
+    "finereport://online/templates",
+    "finereport://templates/catalog"
+  ],
+  "tools": {
+    "fr_add_float_element": {
+      "input_sha256": "6adc19932000b684f0de2b1b8777fe2c68570c4bb81f81bb866e1a6b576399cc",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "element",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_add_fvs_widget": {
+      "input_sha256": "88960d221b61dff7f41c3ab08955c82fe654be5167f4ef5231bf193654ddf4f4",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_add_param_widget": {
+      "input_sha256": "a015deac2503e62dcfa962be6cd6fc39a7ba477d801971c527d810c2c601b9ce",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_apply_changeset": {
+      "input_sha256": "10bb5136b8acabf237b7b0035373fc474c4872db03f84e21caac2e13f1fb4cc0",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed_outside_request",
+        "changes",
+        "code",
+        "diff_counts",
+        "dry_run",
+        "error",
+        "failed_index",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "plan_sha256",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "steps",
+        "truncated",
+        "validation"
+      ]
+    },
+    "fr_audit_frm": {
+      "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "events",
+        "js",
+        "ok",
+        "pages",
+        "parameters",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "sql",
+        "status",
+        "structure",
+        "widgets"
+      ]
+    },
+    "fr_batch_export": {
+      "input_sha256": "352eaa4d629b0fcc391c8d306fa3449f4c175e5dfb30c1a0b4847044ee78e56c",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "error",
+        "failed_index",
+        "generated",
+        "ok",
+        "preview",
+        "requires_login",
+        "schema_version",
+        "status"
+      ]
+    },
+    "fr_batch_validate": {
+      "input_sha256": "1ef15e70bc1e11bbf508f48aca0a5d5b63f8896b78fbec010600d82232482a45",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "ok",
+        "passed",
+        "results",
+        "schema_version",
+        "status",
+        "total"
+      ]
+    },
+    "fr_build_cpt": {
+      "input_sha256": "124421943b1ee8e5ebf93aa86f7963f71631c6bc0bad1ab84f986b09c9eb2943",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "cell_count",
+        "change_set",
+        "datasets",
+        "grid_bounds",
+        "hygiene",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "semantics",
+        "style_count",
+        "warnings"
+      ]
+    },
+    "fr_build_fvs": {
+      "input_sha256": "e6bb6ebd6d6bcd84d2d05907818abdc8c283a3b90d2075dfabca45dca41942ec",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed_entries",
+        "ok",
+        "operations",
+        "output_viewlet",
+        "schema_version",
+        "source_viewlet",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_check_dataset_dependencies": {
+      "input_sha256": "83c82d2bd3bbec1477a8848ac31c6a2b7ee491177f8de0a646e06439d0cc5513",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "datasets",
+        "schema_version",
+        "scope",
+        "unused_candidates",
+        "viewlet",
+        "warnings"
+      ]
+    },
+    "fr_check_online_connection": {
+      "input_sha256": "5aadf5d9d99d493e4ac862acfce31f0e41a97bd2a6548a341dd8c0d9e0888234",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_clear_range": {
+      "input_sha256": "b84f933cb0ba85259792198ee35b7b00c3fe4329815e1f1beef1891a785d536d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_clone_template": {
+      "input_sha256": "1f1003922b375d52b6790f2cd6f3a149bfe15661b8e6ebfb149a81c161f8df6e",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "hygiene",
+        "schema_version",
+        "source",
+        "source_viewlet",
+        "target",
+        "target_viewlet"
+      ]
+    },
+    "fr_compare_data": {
+      "input_sha256": "d4e747afbd95552688bc9cf6464300210a783ac99038478852f0ea3000aa1331",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "differences",
+        "different",
+        "equal",
+        "group_count",
+        "groups",
+        "left_only",
+        "left_only_columns",
+        "left_rows",
+        "ok",
+        "right_only",
+        "right_only_columns",
+        "right_rows",
+        "schema_version",
+        "source",
+        "status",
+        "totals",
+        "truncated"
+      ]
+    },
+    "fr_copy_dataset": {
+      "input_sha256": "1048128577086d4b39f0c6e787a2f773fe7b37867431e80796f310a295239226",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "copied",
+        "copied_from",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_copy_fvs_widget": {
+      "input_sha256": "2e7247cca4a23c7e0edded57f9ead645ac47500d0629f0f50921145e8d9c1401",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_copy_range": {
+      "input_sha256": "d9843b491e5abf45f2f74c03dd1dc2e43c853fed942e877348b9b310566eaec6",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_create_blank_fvs": {
+      "input_sha256": "de5582044f92003462c28695993d551b6c3380010e9bf10dcaae50fe1b250bfc",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_create_chart": {
+      "input_sha256": "cdd7b884a76f1afac309f04c32f5896d96604d9631a78497c7f16206a1985d14",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_create_cpt_from_sql": {
+      "input_sha256": "d99e07180a32c4db16fce8d6ff594247a15d402acd16003e274cff1d6b697acc",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "blocked_by_gate",
+        "change_set",
+        "created",
+        "gate",
+        "ok",
+        "output_viewlet",
+        "schema_version"
+      ]
+    },
+    "fr_create_dataset": {
+      "input_sha256": "1820274aa95c2babdd2e990d6221f9fcfa9d2552938efab084e9a1a4215a021d",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "dataset",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_create_relation_dataset": {
+      "input_sha256": "9ca59ffad1c855d2450bb6e47d6cdeac0134fdd5366734b982768f9f715b2785",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "dataset",
+        "mode",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_create_tree_dataset": {
+      "input_sha256": "ebe4a58e550de8e95dc76f697fd32cc6bfaa423cc0d43fd392818158a2d79bb1",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "dataset",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_db_dry_run": {
+      "input_sha256": "1cb9a0c9c0bc7800a10bdec8a8a75356e8ff9908ce729dc19d67548542d57d19",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "columns",
+        "db_file",
+        "elapsed_ms",
+        "limit",
+        "mode",
+        "row_count",
+        "rows",
+        "schema_version"
+      ]
+    },
+    "fr_db_probe": {
+      "input_sha256": "a649ed576a709c1d9a74dbb2da5274e522507d03626e38004f30ed6b68cd9ad0",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "action",
+        "db_file",
+        "mode",
+        "rows",
+        "schema_version"
+      ]
+    },
+    "fr_delete_columns": {
+      "input_sha256": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_delete_dataset": {
+      "input_sha256": "5337782d339198b8ec969316d559916edc2779e6ece4e8f6c48ba46db70b6a8d",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "blocked_by_dependencies",
+        "change_set",
+        "deleted",
+        "ok",
+        "output_viewlet",
+        "reference_count",
+        "references",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_delete_float_element": {
+      "input_sha256": "6e217db7d1775dd2c4ff1ba81c19c6ed194a702c9f03cdd4cd290a1035e78a58",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "deleted",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_delete_fvs_widget": {
+      "input_sha256": "67032c49a7f8a51f609d11f477e2df5507d9cfe6e6c961ae77232a330d0f37e3",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "references",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_delete_param_widget": {
+      "input_sha256": "594bc2847a2528abf048c0dd8c284a55b0e249068d230ddbfe1c7748ecf9c3d6",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "references",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_delete_rows": {
+      "input_sha256": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_diff_frm_to_fvs": {
+      "input_sha256": "fdb5bcaab20ad2f0399677614586f1744140d352d1e0a744b1d46680045a19f3",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "broken_references",
+        "candidate_sha256",
+        "comparison",
+        "differences",
+        "frm_static",
+        "next_action",
+        "ok",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "status"
+      ]
+    },
+    "fr_diff_template": {
+      "input_sha256": "53656e4cd01b3a56248364835024f758fd3c3f7335cbc6f75ad8d37bde8bfd0d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "candidate_sha256",
+        "changes",
+        "counts",
+        "logic_changed",
+        "ok",
+        "requested",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "total",
+        "truncated",
+        "unrequested",
+        "unrequested_count"
+      ]
+    },
+    "fr_diff_template_versions": {
+      "input_sha256": "30c77819099296d2b6409208f24ebb125b4be73eb45122833df859ec8f5e7580",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "after",
+        "before",
+        "changed_sections",
+        "code",
+        "compared_sections",
+        "different",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status",
+        "unavailable_sections"
+      ]
+    },
+    "fr_edit_chart": {
+      "input_sha256": "4a9e6993f136c086724312c563e8c550adc74c5f7aa60ab0cdd7cfb313b5c978",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_edit_cpt_grid": {
+      "input_sha256": "28b29700737f1b863a833c6ddffacb3dcae50667787bead9691d4a4ce4c17cbe",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "applied_ops",
+        "bytes_written",
+        "change_set",
+        "changed_outside_request",
+        "code",
+        "conflict",
+        "hygiene",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "semantics",
+        "source_viewlet",
+        "status",
+        "warnings"
+      ]
+    },
+    "fr_edit_embedded_data": {
+      "input_sha256": "e26f471ae3024073dbd9553cf3a59c8400ed792f4a14febdccc781ea8327935f",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "columns",
+        "ok",
+        "output_viewlet",
+        "row_count",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_edit_float_element": {
+      "input_sha256": "1d0e4505df1aff76829e573c7fedd81a31594a89a31e8a28166561f8a85c3fc5",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "element",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_edit_fvs": {
+      "input_sha256": "660ffe5724ef2b040089741cf2b5d4de862f97daf507c7babd6c4120112a9190",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed_entries",
+        "ok",
+        "operations",
+        "output_viewlet",
+        "schema_version",
+        "source_viewlet",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_edit_fvs_table": {
+      "input_sha256": "cf7ae9bb1bf92b910a0c13837e6d2a34ad819d568cdfc17654b472bb7daf796c",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_edit_param_widget": {
+      "input_sha256": "4315bc7d406e5279b6c7cfd7c2815ff667cd171f35a18db151914d8d467fd0aa",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_env_status": {
+      "input_sha256": "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "contract",
+        "datasources",
+        "demo_db",
+        "demo_db_exists",
+        "demo_mode",
+        "fr_home_exists",
+        "gates",
+        "mcp_version",
+        "preview_auth_configured",
+        "preview_service",
+        "release_version",
+        "reportlets_dir",
+        "reportlets_exists",
+        "schema_version"
+      ]
+    },
+    "fr_export_excel": {
+      "input_sha256": "d7e6ec5839ed692ac684de1e0f7d8e01bb292bada1ae9b56d11b52f2ba61aef2",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "baseline_sha256",
+        "error",
+        "failed_index",
+        "format",
+        "generated",
+        "ok",
+        "path",
+        "preview",
+        "requires_login",
+        "schema_version",
+        "sha256",
+        "size",
+        "source_sha256",
+        "status",
+        "summary"
+      ]
+    },
+    "fr_export_image": {
+      "input_sha256": "9efb79b08c64023fecac621d70653a423c4ef825698ce2e41e202c7b448337b5",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "baseline_sha256",
+        "format",
+        "ok",
+        "path",
+        "requires_login",
+        "schema_version",
+        "sha256",
+        "size",
+        "source_sha256",
+        "status",
+        "summary"
+      ]
+    },
+    "fr_export_pdf": {
+      "input_sha256": "6faefcc880f93f00658f66be691070510f8f168ca224993062db3712573cfed5",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "baseline_sha256",
+        "format",
+        "ok",
+        "path",
+        "requires_login",
+        "schema_version",
+        "sha256",
+        "size",
+        "source_sha256",
+        "status",
+        "summary"
+      ]
+    },
+    "fr_export_report": {
+      "input_sha256": "f2f1e5bb0630c93e8a89c5de914ea5fdefb293f98a119ef793f1d40280fff331",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "baseline_sha256",
+        "format",
+        "ok",
+        "path",
+        "requires_login",
+        "schema_version",
+        "sha256",
+        "size",
+        "source_sha256",
+        "status",
+        "summary"
+      ]
+    },
+    "fr_export_word": {
+      "input_sha256": "6dafe613674ded9f909b5991889c21f5b87d2459d2c19c6c7d581b2555a4a580",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "baseline_sha256",
+        "format",
+        "ok",
+        "path",
+        "requires_login",
+        "schema_version",
+        "sha256",
+        "size",
+        "source_sha256",
+        "status",
+        "summary"
+      ]
+    },
+    "fr_find_replace": {
+      "input_sha256": "01781ade9371dbb253e0453ae36dab4ce00736481f47b6207d69305d01c0dc2b",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "matches",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_get_online_dataset_columns": {
+      "input_sha256": "85dd0ce76f6ffc572a037ae2278c290e1b993e576b56e109e7fca0883c81d847",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "dataset_name",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_get_online_dataset_data": {
+      "input_sha256": "09002e87a93f9b1844dd10e598980458c3c402b0865e4355b1a0de21bffb5b06",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "rows",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_get_online_template_params": {
+      "input_sha256": "93f700de00b0e4837a3195cf97be1f786fec0b6c6adf28332f56c072a567918d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_get_schedule_run": {
+      "input_sha256": "bb54feed0327086ca28c75d7e023572f0c1d48bd32084461bbebdc3881fa52e0",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_get_template_mount": {
+      "input_sha256": "93f700de00b0e4837a3195cf97be1f786fec0b6c6adf28332f56c072a567918d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_get_template_versions": {
+      "input_sha256": "93f700de00b0e4837a3195cf97be1f786fec0b6c6adf28332f56c072a567918d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_import_excel": {
+      "input_sha256": "472104451c0379159e3c9652b63ce2d5b872546785a4497584294812802c5cc2",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "columns",
+        "dataset",
+        "mode",
+        "ok",
+        "output_viewlet",
+        "row_count",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_import_file_dataset": {
+      "input_sha256": "55c6cb433fd1a61093f95a8a524769b376db88afd9c5f00af77de8693ed76bce",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "change_set",
+        "column_types",
+        "columns",
+        "dataset",
+        "dry_run",
+        "file_sha256",
+        "format",
+        "mode",
+        "native_link",
+        "ok",
+        "output_viewlet",
+        "plugin",
+        "preview",
+        "row_count",
+        "schema_version",
+        "sheets",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_insert_columns": {
+      "input_sha256": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_insert_rows": {
+      "input_sha256": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_inspect_cell_interactions": {
+      "input_sha256": "bee87fb2e2fda85f664ab805f19081ddaea1567000ec4b22291f52cf06f45546",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "conditions",
+        "coord",
+        "datasets",
+        "display",
+        "formula",
+        "hyperlinks",
+        "missing_local_datasets",
+        "properties",
+        "referenced_by",
+        "referenced_by_count",
+        "references",
+        "schema_version",
+        "scope",
+        "sheet",
+        "sort",
+        "unlisted_cells",
+        "viewlet",
+        "widget"
+      ]
+    },
+    "fr_inspect_cell_properties": {
+      "input_sha256": "bee87fb2e2fda85f664ab805f19081ddaea1567000ec4b22291f52cf06f45546",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "cell",
+        "conditions",
+        "content",
+        "coord",
+        "data_column",
+        "display",
+        "hyperlinks",
+        "properties",
+        "schema_version",
+        "sheet",
+        "sort",
+        "style",
+        "viewlet",
+        "widget"
+      ]
+    },
+    "fr_inspect_chart": {
+      "input_sha256": "4dc1cf2f37cc0f316172df5ea699db6bcc72ead357d53a5c9c0c0d8e9d69666c",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "charts",
+        "count",
+        "ok",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status"
+      ]
+    },
+    "fr_inspect_data_column": {
+      "input_sha256": "bee87fb2e2fda85f664ab805f19081ddaea1567000ec4b22291f52cf06f45546",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "coord",
+        "data_column",
+        "dependencies",
+        "ok",
+        "schema_proven",
+        "schema_version",
+        "sheet",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "warnings"
+      ]
+    },
+    "fr_inspect_dataset": {
+      "input_sha256": "b7dbe7eb719aa82f24e52dbdb460543bb5f95e69702778d9bf67f26b2395c1e9",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "class",
+        "columns",
+        "kind",
+        "name",
+        "parameters",
+        "reference_count",
+        "references",
+        "row_count",
+        "schema_version",
+        "sources",
+        "viewlet",
+        "warnings"
+      ]
+    },
+    "fr_inspect_fvs": {
+      "input_sha256": "8d58d35ff49fbb1d0516961ac837073397b8bda99e216991fcefb161aabd32e5",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "canvas",
+        "datasets",
+        "file",
+        "pages",
+        "release_version",
+        "resources",
+        "root_tag",
+        "schema_version",
+        "template_kind",
+        "total_widgets",
+        "viewlet",
+        "widgets"
+      ]
+    },
+    "fr_inspect_fvs_events": {
+      "input_sha256": "f8911c1a349ce7b7a3c1f319d095cd64fb87855840435ea256a7c7096848053c",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "broken_references",
+        "counts",
+        "events",
+        "ok",
+        "pagination",
+        "preview",
+        "references",
+        "references_valid",
+        "refresh",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "tables",
+        "triggers",
+        "warnings",
+        "widget_refresh"
+      ]
+    },
+    "fr_inspect_grid": {
+      "input_sha256": "1be2fe282ac51c5d6ccca7b0c1d2fd3306739d0b21ceb63d29b29011612935ad",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "block_count",
+        "bounds",
+        "cells",
+        "file",
+        "layout",
+        "schema_version",
+        "sheet",
+        "sheets",
+        "viewlet"
+      ]
+    },
+    "fr_inspect_param_panel": {
+      "input_sha256": "842ec95a806e83f7e68ca1e627bed61a14c86b101f0edbe7f1b04fb38e01b91c",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "definitions",
+        "design",
+        "external_scope",
+        "mobile_order",
+        "ok",
+        "preview",
+        "references",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "unresolved",
+        "widgets"
+      ]
+    },
+    "fr_inspect_subreports": {
+      "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "edges",
+        "ok",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status"
+      ]
+    },
+    "fr_inspect_template": {
+      "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "charts",
+        "datasets",
+        "file",
+        "hygiene",
+        "js_events",
+        "param_consistency",
+        "referenced_server_datasets",
+        "release_version",
+        "root_tag",
+        "schema_version",
+        "sheets",
+        "template_kind",
+        "template_params",
+        "viewlet",
+        "widgets",
+        "widgets_count",
+        "writeback",
+        "xml_semantics",
+        "xml_version"
+      ]
+    },
+    "fr_inspect_writeback": {
+      "input_sha256": "c249e2aece5a9f4f6ccb1ee5f5744f23b89cb6e4c3b5f84f3a0934599e589d7d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "buttons",
+        "listeners",
+        "ok",
+        "schema_version",
+        "sheets",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed"
+      ]
+    },
+    "fr_list_chart_types": {
+      "input_sha256": "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "ok",
+        "preview",
+        "raw_xml",
+        "read_only",
+        "schema_version",
+        "sources",
+        "types"
+      ]
+    },
+    "fr_list_datasets": {
+      "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "count",
+        "datasets",
+        "schema_version",
+        "viewlet"
+      ]
+    },
+    "fr_list_float_elements": {
+      "input_sha256": "c249e2aece5a9f4f6ccb1ee5f5744f23b89cb6e4c3b5f84f3a0934599e589d7d",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "count",
+        "elements",
+        "schema_version",
+        "sheet",
+        "viewlet"
+      ]
+    },
+    "fr_list_online_datasets": {
+      "input_sha256": "5aadf5d9d99d493e4ac862acfce31f0e41a97bd2a6548a341dd8c0d9e0888234",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_list_online_templates": {
+      "input_sha256": "5aadf5d9d99d493e4ac862acfce31f0e41a97bd2a6548a341dd8c0d9e0888234",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_list_permissions": {
+      "input_sha256": "93f700de00b0e4837a3195cf97be1f786fec0b6c6adf28332f56c072a567918d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_list_platform_folders": {
+      "input_sha256": "5aadf5d9d99d493e4ac862acfce31f0e41a97bd2a6548a341dd8c0d9e0888234",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_list_schedules": {
+      "input_sha256": "5aadf5d9d99d493e4ac862acfce31f0e41a97bd2a6548a341dd8c0d9e0888234",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "has_more",
+        "items",
+        "limit",
+        "offset",
+        "ok",
+        "platform_version",
+        "plugin_version",
+        "requires_login",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_list_server_datasets": {
+      "input_sha256": "694a65262cab303baa15ab195eecd092d9e6d4925635d4fe35cd5dc32b04fbe9",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "available",
+        "datasets",
+        "reason",
+        "schema_version"
+      ]
+    },
+    "fr_list_templates": {
+      "input_sha256": "bed85a0cadc47cf3b9430d2006f1e7568f0ad3eabe60f52187df744dd7124f4e",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "count",
+        "ext",
+        "reportlets_dir",
+        "schema_version",
+        "subdir",
+        "templates"
+      ]
+    },
+    "fr_locate_report_block": {
+      "input_sha256": "dc7fc47ebcda752c1cfd6f900287acf802da30d1250eab4c9fdf624e778589b7",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "matches",
+        "ok",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "unique",
+        "unknown_bounds"
+      ]
+    },
+    "fr_manage_cell_conditions": {
+      "input_sha256": "9ffade02ed24d84d1034e221f468ed39d72a61bf009ec2dbaef0ae78167292c6",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "items",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_manage_chart_events": {
+      "input_sha256": "02e4ffd10660c7e3652ad3f0e4a18a2891069c90b5ebb9498f385638ec632d34",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_data_column_batch": {
+      "input_sha256": "ce4d61faeab717dbd71299a3c93ab601130196a8c1541e497597ebd220108278",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "conflicts",
+        "dry_run",
+        "error",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_fvs_events": {
+      "input_sha256": "f2f8829c5c2d69dcae15db2f3b28f276948b23d66ccaba70e657f934704c4e40",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_fvs_groups": {
+      "input_sha256": "3a9a66a8c80a691175dd4395797a67038df5e730df0f6a5b3123e905ebf66247",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_fvs_pages": {
+      "input_sha256": "91db21992879057b08cd88759fcb3a2555d7bff7e4627d2e449eac9226bf09db",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_fvs_resources": {
+      "input_sha256": "b41b4db8319dd04c8297ae730acafeaf7b9b57dfb8ede4ffd89e985105bd2326",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "charts",
+        "configs",
+        "dry_run",
+        "events",
+        "index",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "resources",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_hyperlinks": {
+      "input_sha256": "9ffade02ed24d84d1034e221f468ed39d72a61bf009ec2dbaef0ae78167292c6",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "items",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_manage_mobile_layout": {
+      "input_sha256": "8799fa9fe7a1eb28821d02bfe1dad51c12acdacaa066113088d0f19a0355953b",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "desktop_modified",
+        "dry_run",
+        "mobile_preview",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "settings",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings",
+        "widget_order"
+      ]
+    },
+    "fr_manage_pagination": {
+      "input_sha256": "0906cf7618d51eb0da014a8f482b0dc7939db439910f0feb5342f985c8f2012c",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_param_events": {
+      "input_sha256": "a5d866a9bd3eef916642a3d33462e3ccd3886ad974e6c97491f40c5f1cf05e5f",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_report_blocks": {
+      "input_sha256": "1677f89cb3e4f50de1485598694f8bd93ad4633177b0c7b25368a333df07dfb2",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_sheets": {
+      "input_sha256": "267a62212223abbda5fe8e6f4eedd38e8f4ada28df647e22ee24e29ed7e9e26d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_submit_events": {
+      "input_sha256": "72da7967a637779b471d8d6bf97d6ad5c008273a0cd2ca9d272f6a39b93d520a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_manage_writeback_fields": {
+      "input_sha256": "f1182c9bef896dc3a3f8821a6778ebf64f98563c4ec0ddc8d6f124147b49252a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_move_range": {
+      "input_sha256": "afd62d787e8662103ff6e8c1860f3b6463d850e64666e6355c44dd4d001a4ffc",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_patch_dataset_sql": {
+      "input_sha256": "9c0e2571696b7fc33e0eb5c8013ddfa9096126cfaf83f93da44e504807094646",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "gate",
+        "ok",
+        "output_viewlet",
+        "patch",
+        "reminder",
+        "schema_version",
+        "source_viewlet"
+      ]
+    },
+    "fr_patch_js_event": {
+      "input_sha256": "9cf4952dfb49ddef8e7b4079e0df49ed19c6dd2c0bf63d3bae6be657ef4e962b",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "gate",
+        "ok",
+        "output_viewlet",
+        "patch",
+        "reminder",
+        "schema_version",
+        "source_viewlet"
+      ]
+    },
+    "fr_prepare_mount": {
+      "input_sha256": "fd058f6fa622d83fe6a46d3d911284ade3537f82e2d27fe8845fee3149762695",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "folder_id",
+        "idempotency_sha256",
+        "local_preflight",
+        "next_action",
+        "ok",
+        "operation",
+        "plan_sha256",
+        "platform",
+        "platform_changed",
+        "replayed",
+        "request_id",
+        "schema_version",
+        "status",
+        "template_id",
+        "write_enabled"
+      ]
+    },
+    "fr_prepare_publish": {
+      "input_sha256": "edf2ae94bbdc663b85ee23a73758e11cd60fac9967e5eac5ef97df52682da4b8",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "idempotency_sha256",
+        "local_preflight",
+        "manifest",
+        "next_action",
+        "ok",
+        "operation",
+        "plan_sha256",
+        "platform",
+        "platform_changed",
+        "replayed",
+        "request_id",
+        "schema_version",
+        "status",
+        "template_id",
+        "write_enabled"
+      ]
+    },
+    "fr_prepare_schedule": {
+      "input_sha256": "f0b2d58d7ced632db067b8aabe11c5935ed6216cca198ae8ee62d5fe3b6927f0",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "external_delivery",
+        "frequency",
+        "idempotency_sha256",
+        "local_preflight",
+        "name",
+        "next_action",
+        "ok",
+        "operation",
+        "plan_sha256",
+        "platform",
+        "platform_changed",
+        "replayed",
+        "request_id",
+        "schema_version",
+        "status",
+        "template_id",
+        "time_utc",
+        "write_enabled"
+      ]
+    },
+    "fr_preview_check": {
+      "input_sha256": "b483263636936338a7de4458728d6bd70ff4b7cf39e512e2c04af97f70483b94",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "auth_mode",
+        "error",
+        "hint",
+        "ok",
+        "preview",
+        "schema_version",
+        "viewlet"
+      ]
+    },
+    "fr_preview_dataset": {
+      "input_sha256": "585739a91d6b4b491bf3d577e6b946850d3ec5e6a5d647935bfaf7b494eb0bc2",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "columns",
+        "dataset",
+        "mode",
+        "row_count",
+        "rows",
+        "schema_version",
+        "viewlet"
+      ]
+    },
+    "fr_preview_screenshot": {
+      "input_sha256": "3b63cc39002194908270ff66a580150265dc41d359a11086c5785a2ef6bc5650",
+      "stability": "experimental",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "ok",
+        "preview",
+        "schema_version",
+        "supported",
+        "viewlet"
+      ]
+    },
+    "fr_probe_file_dataset": {
+      "input_sha256": "5f2275c75713f717e26054d8c7d7e64c016aed8f2baf8978f5b97f8d65c4db4f",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "column_types",
+        "columns",
+        "file_sha256",
+        "format",
+        "mode",
+        "native_link",
+        "ok",
+        "plugin",
+        "preview",
+        "row_count",
+        "schema_version",
+        "sheets",
+        "status"
+      ]
+    },
+    "fr_rename_dataset": {
+      "input_sha256": "a6b309b9b471f7a943c4aaeaf2e4e7f372cde1ce93629358d2c06df8c865dba1",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "name",
+        "ok",
+        "output_viewlet",
+        "previous",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "updated",
+        "updated_count",
+        "warnings"
+      ]
+    },
+    "fr_rename_param": {
+      "input_sha256": "3fb1fc137281fa8bcd1c3eeaa4105f54a016cc07f74b007708297ce859d61b53",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_restore_as_copy": {
+      "input_sha256": "ba0b1c942c0c34a7537e54e5185dc8e7a876fff0d214d1449f973a2de07b90c7",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "dry_run",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "status"
+      ]
+    },
+    "fr_run_online_template": {
+      "input_sha256": "0f41712fe89aebec09dfc77dbd1dce7b70e66194926e1993dfd1d7e98f070d14",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "code",
+        "has_more",
+        "limit",
+        "offset",
+        "ok",
+        "requires_login",
+        "rows",
+        "schema_version",
+        "source",
+        "status"
+      ]
+    },
+    "fr_search_templates": {
+      "input_sha256": "42ef61b9aa8dd6429a85b345ef670e0b4fdde0382052731e54e68451912a1bc7",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "error_count",
+        "errors",
+        "indexed",
+        "schema_version",
+        "templates",
+        "total",
+        "updated"
+      ]
+    },
+    "fr_set_cell_display": {
+      "input_sha256": "e1cebdd298849392e3796f11a1a6d324ccd01bdb3a86ed339a908964e519ab28",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "display",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_set_cell_properties": {
+      "input_sha256": "70d71da28c1cb1ea9ed0ba371e189dece1ef9b175510e8ab37dfad7c36da192e",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "properties",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_set_cell_sort": {
+      "input_sha256": "8ca393a3bcd90b26319f04a4c61d88de94f76572e3553b16184a1f4b2a781b7e",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "sort",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_set_cell_style": {
+      "input_sha256": "76c0fe3e4bdd3a2f1e345fae4750bb6c6e61d06076349138ef275a12202d2225",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "style",
+        "warnings"
+      ]
+    },
+    "fr_set_cell_widget": {
+      "input_sha256": "c29e4e802ece47148a4546df8ad1e87bfc797b14f8b7f6d8a3f7fe81979313b4",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings",
+        "widget"
+      ]
+    },
+    "fr_set_chart_axis": {
+      "input_sha256": "c6a31c3257f9fcc48e34b9b72425bda5573df821fa46f2dd710218df1645352b",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_chart_data": {
+      "input_sha256": "28ded303c25470d40dbe64280d5d6204e56f5ee098d21178df99a2a63110536e",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_chart_effect": {
+      "input_sha256": "904a785c1bbf9ee31462b156578a66ecad32dbacf549b5f710aeb6ad626afba0",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_chart_style": {
+      "input_sha256": "38f143f32f26cd24e9ba532c2e3242cd7cc21dfe2f7ca0b710f36d699f54941d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_data_column": {
+      "input_sha256": "673e7e838b6eeffee0e50b2e59d7d17550199bb94302e82fee3fda4195884a74",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_data_filter": {
+      "input_sha256": "6910c3b733136fc6db6f1d277803dd6e52af4309bdb8d2668687fe49be878dcd",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_data_group": {
+      "input_sha256": "1f7a04318782899e2add36d8e38bc88a87ddaa9fdbbaff666e5fa315d5a56990",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_data_sort": {
+      "input_sha256": "e277796d4760d3957afa43bcc94c258f8556a32476742ab24ac2c659a7962d64",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_fvs_layout": {
+      "input_sha256": "6b0949d772126118c89537f96f8642c0c6f50f6ddfbef90ca878724cfbf31f23",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_fvs_linkage": {
+      "input_sha256": "230ac6768fcc27aaa1d83101b360126db7fee14802154b3c27a8223044a85324",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_fvs_pagination": {
+      "input_sha256": "45244930deafe2e388f513a01428ffa0c872a43e44102c72f14a12781a5405bc",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_fvs_refresh": {
+      "input_sha256": "6e548f77c71dbbb0fd3ef6b7b9c3e4d988673809efe76d6609b3f92814448494",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_fvs_style": {
+      "input_sha256": "fab9b4ed00a6207736136d4b9a1a8a124742859464d593909f30e5995c7103f3",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_header_footer": {
+      "input_sha256": "b776c0c4059054983bf80db53093775acc4ba2c05188d0369474ad34abdae748",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_page_numbers": {
+      "input_sha256": "29891f8fc15281b5c66e435d275243e069aa85ccccaa42e244412721a0f8c0c3",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "area",
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "mode",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "position",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_param_dictionary": {
+      "input_sha256": "e962c4b129e6593dce64be4f49e01af6661e1d3c337f824415cf2935d3cb0fa9",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_param_layout": {
+      "input_sha256": "0564ca84e8d848720e421036ac600ef394803206d3151cf505a39ce6e63104e0",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_param_linkage": {
+      "input_sha256": "210d55f991fb5e00d837a7704093b2524d2255210abb8bbb4c6f68a935f810df",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_print_settings": {
+      "input_sha256": "527427a9f3e48af1621bbfbd7f5978a2e422342a4ecbc0a74d9d9bf0b69dd1a3",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_report_columns": {
+      "input_sha256": "d0e304ed2a8c7b09f4baff7d75b6660e61fb6c0769ee35ac075fc00ce9c18762",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_report_validation": {
+      "input_sha256": "a87846b3eb6f88ced1928f288075731c7fbd6652c054842eed03d6cdcbc188b0",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_result_filter": {
+      "input_sha256": "56e4bf1ae42fb799cc27d0cb103df9a1205ea196f0593994d82514e8db45b975",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "impact",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_subreport": {
+      "input_sha256": "1732dbbac0b52ce8e9537bd0136ef8ccd2db9652d40b4a8ae8f434e564c2a46e",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_watermark": {
+      "input_sha256": "5f09a04928fe7ca999c2f53743f68146df788b720f70477f15523c8f2f8f47cc",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_widget_dictionary": {
+      "input_sha256": "31819a24c2838cdd96e3c8983fafc47aeb33c2f505f897696e00bd360b34c1a8",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings",
+        "widget"
+      ]
+    },
+    "fr_set_widget_validation": {
+      "input_sha256": "38df4eb189d1773002da7165f955cdca52bd511ff6381ae3c00c6e92247d04b6",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "block",
+        "change_set",
+        "coord",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "sheet",
+        "source_viewlet",
+        "warnings",
+        "widget"
+      ]
+    },
+    "fr_set_writeback": {
+      "input_sha256": "5de38863ad9bc35ccb66f9e0cef4004659257942fa17207c58517eee20a462be",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_set_writeback_keys": {
+      "input_sha256": "54da4a1b5e1c3933d51c3843424294013627cc1ccc1e62fa888f45d9b475dcbd",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings",
+        "writeback"
+      ]
+    },
+    "fr_set_writeback_type": {
+      "input_sha256": "79d680aa0ca386575ce2bc9bfeeff160d9b27cceae4e4dfbb18039f5de8ea573",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_test_filters": {
+      "input_sha256": "102f7dc91d39cecb29ea4f86d0cfedd2d919a9b9505cec69b53d5baa7536ebfb",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "cases",
+        "ok",
+        "preview",
+        "schema_version",
+        "source",
+        "sql_executed",
+        "status"
+      ]
+    },
+    "fr_update_dataset": {
+      "input_sha256": "1fb64a7e9b9333f244f324cb6df75290aad8b5fcd4f646adca71673180caa4b1",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "change_set",
+        "dataset",
+        "ok",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "warnings"
+      ]
+    },
+    "fr_upsert_param": {
+      "input_sha256": "3133b6f7851315f6562d9c28074f6804bc8bee888c1fdcc0a9cfc2a0795884a7",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "param_sync",
+        "reminder",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_validate_chart": {
+      "input_sha256": "13f2852bd70ca306609df6ad8cf3ef7d631af5bce6b53c09381bdf1b839d9ead",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "checks",
+        "ok",
+        "rendering",
+        "schema_version",
+        "sql_executed",
+        "status"
+      ]
+    },
+    "fr_validate_formula": {
+      "input_sha256": "6ba0c412775bd901ab6dac20236bc3dd4a48725fda670ac28ea8e16b91af3456",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "count",
+        "error_count",
+        "issues",
+        "ok",
+        "preview",
+        "schema_version",
+        "static",
+        "status"
+      ]
+    },
+    "fr_validate_fvs_interactions": {
+      "input_sha256": "6ba0c412775bd901ab6dac20236bc3dd4a48725fda670ac28ea8e16b91af3456",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "browser_interaction",
+        "ok",
+        "preview",
+        "references",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_validate_native": {
+      "input_sha256": "cf632bdad0e4afef1976b3d07b479a230c1f7f105ffb17937662fd0cb4f10b6c",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "formula_check",
+        "native",
+        "native_scope",
+        "ok",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "static",
+        "status"
+      ]
+    },
+    "fr_validate_template": {
+      "input_sha256": "d3322c572f2ca287558b8aab5861492b81e68c7c48fefc369d9ca6c4256a906c",
+      "stability": "stable",
+      "legacy": true,
+      "since_018": true,
+      "output_fields": [
+        "entries",
+        "format",
+        "frm_gate",
+        "hygiene",
+        "index",
+        "js_gates",
+        "js_passed",
+        "js_review",
+        "next_action",
+        "pages",
+        "param_consistency",
+        "passed",
+        "preview",
+        "schema_version",
+        "sql_gates",
+        "sql_passed",
+        "sql_review",
+        "status",
+        "structure_passed",
+        "template_kind",
+        "validation",
+        "viewlet",
+        "warnings",
+        "widgets",
+        "writeback",
+        "xml_semantics"
+      ]
+    },
+    "fr_validate_writeback": {
+      "input_sha256": "ca8050721bad35d8eba179a41be553487b03365d8657b550076d4285df38e10d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "buttons",
+        "catalog",
+        "database",
+        "issues",
+        "listeners",
+        "ok",
+        "passed",
+        "preview",
+        "schema_version",
+        "sheets",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed",
+        "warnings"
+      ]
+    },
+    "fr_visual_compare": {
+      "input_sha256": "1c2d4f73b34c06f1f76cc36787242f2a629c65889f50fa7a503c0012098a9cee",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": true,
+      "output_fields": [
+        "bounds",
+        "changed_pixels",
+        "data_verified",
+        "ok",
+        "ratio",
+        "schema_version",
+        "status",
+        "total"
+      ]
+    }
+  }
+}

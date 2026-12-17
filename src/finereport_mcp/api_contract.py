@@ -1,0 +1,182 @@
+"""Frozen MCP boundary. Keep the public Python helpers independently usable."""
+from __future__ import annotations
+
+from contextlib import nullcontext
+from functools import wraps
+from hashlib import sha256
+import inspect
+import json
+from pathlib import Path
+import re
+
+from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import Middleware
+from jsonschema import Draft202012Validator
+
+from . import __version__
+from .config import Settings
+from .publication import Blocked, ChangeSet, request_budget
+
+CONTRACT = json.loads(Path(__file__).with_name("api_contract.json").read_text(encoding="utf8"))
+SCHEMA = CONTRACT["schema_version"]
+_SECRETS = {"authorization", "cookie", "set-cookie", "token", "access_token", "accesstoken", "refresh_token", "refreshtoken", "password",
+            "fr_password", "fine_auth_token", "readonly_dsn", "export_token", "online_token"}
+_DIAGNOSTIC = re.compile(r"(?i)error|warning|reason|detail|message|issue|trace|exception|diagnos|failed_request|body_preview|url")
+_LABEL = re.compile(r"(?i)\b(?:authorization|(?:set-)?cookie|(?:access_?|refresh_?|fine_auth_)?token|password|pwd|dsn)[\"\']?\s*[:=]")
+_URI = re.compile(r"(?i)[a-z][a-z0-9+.-]*://[^/\s@]+@")
+
+
+def _hash(value):
+    return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":")).encode()).hexdigest()
+
+
+def capabilities():
+    return dict(server=CONTRACT["name"], schema_version=SCHEMA, platform_write=False,
+                tools=len(CONTRACT["tools"]), resources=len(CONTRACT["resources"]),
+                stable=sum(x["stability"] == "stable" for x in CONTRACT["tools"].values()),
+                experimental=sum(x["stability"] == "experimental" for x in CONTRACT["tools"].values()),
+                preview_by_default="not_verified", transport="stdio")
+
+
+def _clean(payload, args, cfg):
+    values = tuple(v for v in (cfg.fr_password, cfg.readonly_dsn, cfg.export_token, cfg.online_token,
+                                args.get("cookie")) if isinstance(v, str) and v)
+
+    def safe(item, diagnostic=False):
+        if isinstance(item, dict):
+            return {k: ("[redacted]" if str(k).lower() in _SECRETS and isinstance(v, str)
+                        else safe(v, diagnostic or _DIAGNOSTIC.search(str(k)) is not None))
+                    for k, v in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [safe(v, diagnostic) for v in item]
+        if isinstance(item, str):
+            if diagnostic and (_URI.search(item) or _LABEL.search(item)):
+                return "[redacted]"
+            for value in values:
+                # A short password must not corrupt an unrelated digest or schema number.
+                if value == item or (diagnostic and value in item):
+                    return "[redacted]"
+                if len(value) >= 8 and value in item:
+                    item = item.replace(value, "[redacted]")
+        return item
+
+    return safe(payload)
+
+
+class RequestBoundary(Middleware):
+    """Validate before the framework can coerce false, 0, strings or log bad input."""
+    def __init__(self, server):
+        self.server = server
+        self.validators = {}
+
+    async def on_call_tool(self, context, call_next):
+        if not self.validators:
+            self.validators = {t.name: Draft202012Validator(t.parameters)
+                               for t in await self.server.list_tools(run_middleware=False)}
+        request = context.message
+        validator = self.validators.get(request.name)
+        data = request.arguments if request.arguments is not None else {}
+        if validator is not None:
+            try:
+                valid = validator.is_valid(data)
+                if valid:
+                    # JSON Schema accepts 1.0 as an integer. Runtime flags and counters
+                    # intentionally require genuine booleans/integers on the wire.
+                    for key, value in data.items():
+                        spec = validator.schema["properties"][key]
+                        types = {p.get("type") for p in spec.get("anyOf", [spec])}
+                        if "integer" in types and not types.intersection({"number", "string"}):
+                            if value is not None and type(value) is not int:
+                                valid = False
+                        if "boolean" in types and types <= {"boolean", "null"} and value is not None and type(value) is not bool:
+                            valid = False
+            except (KeyError, TypeError, ValueError, RecursionError):
+                valid = False
+            if not valid:
+                raise ToolError("V001 unexpected input: 参数不符合工具声明，未执行")
+        with request_budget():
+            return await call_next(context)
+
+
+def output_for(name):
+    """Freeze common types and observed result fields without forbidding optional plugin output.
+
+    Different payloads are valid for inspect/preview/apply and blocked calls. A
+    content field present on success must not be required on a blocked result.
+    """
+    fields = {field: {} for field in CONTRACT["tools"][name]["output_fields"]}
+    fields.update(schema_version={"type": "string", "const": SCHEMA})
+    if "change_set" in fields:
+        digest = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        receipt = {
+            "tool": {"const": name}, "source_sha256": {"anyOf": [digest, {"type": "null"}]},
+            "baseline_sha256": digest, "request_sha256": digest, "output_sha256": digest,
+            "dependencies_sha256": {"type": "array", "items": digest},
+            "changes": {"type": "integer", "minimum": 0},
+            "categories": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+            "published": {"const": True},
+        }
+        fields["change_set"] = {"type": "object", "properties": receipt, "required": list(receipt)}
+    return {"title": name + "_result", "type": "object", "additionalProperties": True,
+            "properties": fields, "required": ["schema_version"]}
+
+
+def register(mcp, fn):
+    name = fn.__name__
+    spec = CONTRACT["tools"][name]
+    sig = inspect.signature(fn, eval_str=True)
+    writer = "output_viewlet" in sig.parameters or name == "fr_clone_template"
+
+    @wraps(fn)
+    def boundary(*args, **kwargs):
+        try:
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            params = bound.arguments
+            cfg = Settings.load()
+            with (ChangeSet(name, params) if writer else nullcontext()) as change:
+                result = fn(*args, **kwargs)
+                if change and change.published:
+                    result["change_set"] = change.receipt()
+                if change and not change.published and any(
+                        isinstance(d, dict) and d.get("field") == "source_modified"
+                        for d in result.get("changed_outside_request", [])):
+                    result["code"] = "P002"
+            return dict(_clean(result, params, cfg), schema_version=SCHEMA)
+        except Blocked as exc:
+            return dict(ok=False, code=exc.code, status="blocked", error=str(exc), schema_version=SCHEMA)
+        except FileExistsError:
+            raise ToolError("P001 目标已存在，拒绝覆盖") from None
+        except OSError:
+            raise ToolError("P001 文件不可用，检查相对路径、目录与权限") from None
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError, SyntaxError):
+            raise ToolError("V001 unexpected input: 检查参数、字段和模板结构") from None
+        except Exception:
+            # Do not pass traceback, credentials, SQL values or plugin messages to FastMCP.
+            raise ToolError("V001 请求失败，未读取到可信结果") from None
+
+    boundary.__signature__ = sig
+    boundary.__annotations__ = {k: v.annotation for k, v in sig.parameters.items()}
+    boundary.__annotations__["return"] = sig.return_annotation
+    mcp.tool(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
+                    "stability": spec["stability"], "legacy": spec["legacy"]},
+                    output_schema=output_for(name), timeout=120.0)
+    return fn
+
+
+async def verify_catalog(mcp):
+    tools = {tool.name: tool for tool in await mcp.list_tools()}
+    resources = sorted(str(r.uri) for r in await mcp.list_resources())
+    if set(tools) != set(CONTRACT["tools"]) or resources != CONTRACT["resources"]:
+        raise ValueError("MCP 工具名或资源目录发生变化")
+    if mcp.name != CONTRACT["name"] or __version__ != CONTRACT["version"] or CONTRACT["platform_write"]:
+        raise ValueError("服务身份或发布边界不一致")
+    for name, tool in tools.items():
+        spec = CONTRACT["tools"][name]
+        if (_hash(tool.parameters) != spec["input_sha256"] or tool.output_schema != output_for(name)
+                or spec["stability"] not in tool.tags or not tool.meta
+                or tool.meta["stability"] != spec["stability"]):
+            raise ValueError("MCP 接口漂移: " + name)
+    return dict(capabilities(), legacy=sum(t["legacy"] for t in CONTRACT["tools"].values()),
+                unchanged_from_018=sum(t["since_018"] for t in CONTRACT["tools"].values()))
