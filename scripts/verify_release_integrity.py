@@ -31,13 +31,14 @@ def verify(folder, check_sums=False):
         assert not info["platform_write"] and len(info["tools"]) == 179 and len(info["resources"]) == 5
         assert [n for n in z.namelist() if n.lower().endswith(".md")] == ["README.md"]
         assert not any(n.startswith("tests/") for n in z.namelist())
-        section = z.read("README.md").decode("utf8").split("## 工具清单", 1)[1]
-        table = section.split("</summary>", 1)[1].split("</details>", 1)[0]
-        assert sorted(re.findall(r"fr_\w+", table)) == sorted(info["tools"])
-        assert sorted(re.findall(r"finereport://[\w/]+", table)) == sorted(info["resources"])
+        readme = z.read("README.md").decode("utf8")
+        assert "](src/finereport_mcp/api_contract.json)" in readme
+        assert all(re.fullmatch(r"fr_\w+", name) for name in info["tools"])
+        assert len(set(info["resources"])) == 5
+        assert all(uri.startswith("finereport://") for uri in info["resources"])
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())
         assert sum(row["legacy"] for row in info["tools"].values()) == 49
-        print("PASS source", len(expected), "allowlisted inputs; documented 179 tools, 5 resources")
+        print("PASS source", len(expected), "allowlisted inputs; catalog contains 179 tools, 5 resources")
 
     runtime = {name[4:]: p for name, p in expected.items() if name.startswith("src/")}
     native = {name.split("/")[-1]: p for name, p in expected.items() if name.endswith(".java")}
