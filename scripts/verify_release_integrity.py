@@ -31,7 +31,8 @@ def verify(folder, check_sums=False):
         assert not info["platform_write"] and len(info["tools"]) == 179 and len(info["resources"]) == 5
         assert [n for n in z.namelist() if n.lower().endswith(".md")] == ["README.md"]
         assert not any(n.startswith("tests/") for n in z.namelist())
-        table = z.read("README.md").decode("utf8").split("## 工具清单")[1].split("</details>")[0]
+        section = z.read("README.md").decode("utf8").split("## 工具清单", 1)[1]
+        table = section.split("</summary>", 1)[1].split("</details>", 1)[0]
         assert sorted(re.findall(r"fr_\w+", table)) == sorted(info["tools"])
         assert sorted(re.findall(r"finereport://[\w/]+", table)) == sorted(info["resources"])
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())
