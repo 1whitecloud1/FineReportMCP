@@ -66,6 +66,17 @@ def board_file(path, *, inline=False, dual=True, mismatch=False, sql='SELECT 地
     return path
 
 
+def test_mcp_fvs_sql_layout(tmp_path, cfg):
+    board_file(tmp_path/'input.fvs')
+    ops = [dict(op='set_dataset', dataset='sales', sql='SELECT 地区, 销量 FROM 销量 WHERE 销量>0')]
+    assert server.fr_build_fvs('input.fvs', 'new.fvs', json.dumps(ops))['ok']
+    assert server.fr_edit_fvs('input.fvs', ops, output_viewlet='edit.fvs')['ok']
+    for name in ['new.fvs','edit.fvs']:
+        assert inspect_fvs(tmp_path/name)['datasets'][0]['sql']=='SELECT 地区, 销量\nFROM 销量\nWHERE 销量>0'
+    assert '\n' not in ops[0]['sql']
+    assert '\n' not in inspect_fvs(tmp_path/'input.fvs')['datasets'][0]['sql']
+
+
 def test_cpt_preserve_cell_and_sheet(tmp_path, cfg):
     src, dst = tmp_path / '源.cpt', tmp_path / '改.cpt'
     src.write_bytes('''<WorkBook releaseVersion="10.0.0"><Report name="封面"><CellElementList>

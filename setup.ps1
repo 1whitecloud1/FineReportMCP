@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-FineReport MCP 1.0.0 Windows 一键安装与配置脚本。
+FineReport MCP 1.1.0 Windows 一键安装与配置脚本。
 用法：
   .\setup.ps1
   .\setup.ps1 -WithDb
@@ -42,15 +42,15 @@ function Find-Python310Plus {
     return $null
 }
 
-$VenvPy = Join-Path $ProjectRoot ".local\venv-1.0\Scripts\python.exe"
+$VenvPy = Join-Path $ProjectRoot ".local\venv-1.1\Scripts\python.exe"
 if (-not (Test-Path $VenvPy)) {
     $SysPy = Find-Python310Plus
     if (-not $SysPy) {
         Write-Error "未检测到 Python 3.10+。请先安装 Python 3.10/3.11/3.12 后重试。"
         exit 1
     }
-    Write-Host "[1/3] 使用 $SysPy 创建虚拟环境 .local\venv-1.0 ..." -ForegroundColor Cyan
-    & $SysPy -m venv (Join-Path $ProjectRoot ".local\venv-1.0")
+    Write-Host "[1/3] 使用 $SysPy 创建虚拟环境 .local\venv-1.1 ..." -ForegroundColor Cyan
+    & $SysPy -m venv (Join-Path $ProjectRoot ".local\venv-1.1")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } else {
     Write-Host "[1/3] 复用已有虚拟环境: $VenvPy" -ForegroundColor Cyan

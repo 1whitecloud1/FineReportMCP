@@ -114,11 +114,13 @@ def _check_domain(tool, args, key, *, requested_ec, membership):
     if category == "sheet" and field == "paper" and tool in (
             "fr_edit_cpt_grid", "fr_manage_pagination", "fr_set_page_numbers", "fr_set_header_footer"):
         from .storage import bounded_json
+        from .grid_units import PAPER_KEYS
         ops = args.get("operations", [])
         if isinstance(ops, str):
             ops = bounded_json(ops)
         if tool != "fr_edit_cpt_grid" or not any(
-                op.get("op") in {"set_page_layout", "insert_column"} and op.get("auto_fit_paper") is True
+                ((op.get("op") in {"set_page_layout", "insert_column"} and op.get("auto_fit_paper") is True)
+                 or (op.get("op") == "set_page_layout" and PAPER_KEYS.intersection(op)))
                 and op.get("sheet", args.get("sheet")) in (None, where.get("sheet"))
                 for op in ops if isinstance(op, dict)):
             raise Blocked("D002", "检测到未请求的纸张设置变化")

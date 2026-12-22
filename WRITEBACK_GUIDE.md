@@ -63,7 +63,7 @@
 - 仅生成内置提交配置；调用独立的 `mode="writeback"` 静态门禁核对相应的参数化 DML 形状。检查 SQL 不发送给数据库，也不写入模板。拒绝 DDL、多语句、注释绕过、无条件更新/删除、参数不符和自由拼接。历史校验入口保留整槽且已声明的参数形式；新配置仅按位置绑定进行检查。
 - 自定义提交器、任意公式、复杂条件及无法证明的扩展仅供检查，不替换成简化 SQL。读取到校验失败仍提交的按钮会报告冲突。现有提交监听器只做静态检查，不触发。
 - W001：字段、键、条件、顺序、参数或主明细冲突；W002：配置中含执行请求。P001/P002、C002、V001 仍生效。即使 `passed=true` 也只反映已执行的检查，不能用它断言真实写入正确。
-- `py -3.12 -B -X utf8 scripts/check_cpt_release.py --project-deps --steps writeback config_stdio` 复测。其他命令、真实样本和限制见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+- `py -3.12 -B -X utf8 scripts/check_cpt_release.py --project-deps --steps writeback config_stdio` 复测。其他命令、真实样本和限制见[验收记录](CPT_CONFIG_0.11.0.md)。
 
 参考：[内置 SQL 提交](https://help.fanruan.com/finereport/doc-view-3577.html)、[跨表引用](https://help.fanruan.com/finereport-tw/doc-view-550.html)、[多 Sheet 填报](https://help.fanruan.com/finereport/doc-view-551.html)。
 

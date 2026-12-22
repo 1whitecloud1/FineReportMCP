@@ -36,9 +36,9 @@ def request(name, **data):
 def test_catalog_freeze(base):
     from finereport_mcp.api_contract import verify_catalog
     stats = asyncio.run(verify_catalog(server.mcp))
-    assert stats["tools"] == 155 and stats["resources"] == 5
+    assert stats["tools"] == 179 and stats["resources"] == 5
     assert stats["legacy"] == 49 and stats["unchanged_from_018"] == 136
-    assert stats["stable"] + stats["experimental"] == 155
+    assert stats["stable"] + stats["experimental"] == 179
     assert not stats["platform_write"]
     from finereport_mcp.api_contract import CONTRACT, output_for
     for name, spec in CONTRACT["tools"].items():
@@ -51,7 +51,7 @@ def test_catalog_freeze(base):
     clone = output_for("fr_clone_template")["properties"]
     assert {"source", "target", "target_viewlet", "bytes_written", "change_set"} <= clone.keys()
     assert "change_set" not in output_for("fr_env_status")["properties"]
-    assert __version__ == "1.0.0"
+    assert __version__ == CONTRACT["version"] == "1.1.0"
 
 
 def test_stdio_contract_retains_legacy_fields(base):

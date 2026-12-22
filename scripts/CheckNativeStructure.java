@@ -26,6 +26,11 @@ public class CheckNativeStructure {
         } finally { reader.close(); }
     }
     static void initialize() throws Exception {
+        // ReportSettings.readAttr sets orientation before parsing the PaperSetting child.
+        com.fr.stable.bridge.StableFactory.registerXMLDescription(
+            com.fr.page.PaperSettingProvider.XML_TAG, new com.fr.page.stable.PaperSetting());
+        com.fr.stable.bridge.StableFactory.registerMarkedClass(
+            com.fr.page.PaperSettingProvider.XML_TAG, com.fr.page.stable.PaperSetting.class);
         com.fr.stable.bridge.StableFactory.registerXMLDescription(
             com.fr.page.ReportPageAttrProvider.XML_TAG, new com.fr.page.stable.ReportPageAttr());
         com.fr.stable.bridge.StableFactory.registerXMLDescription(

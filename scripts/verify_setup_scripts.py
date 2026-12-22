@@ -17,7 +17,7 @@ def verify(folder):
     if os.name != "nt":
         raise SystemExit("Windows source installer verification requires Windows")
     dist = ROOT / "dist"
-    archive = folder.resolve() / "finereport-mcp-1.0.0-source.zip"
+    archive = folder.resolve() / "finereport-mcp-1.1.0-source.zip"
     if dist.resolve() != dist or not archive.resolve().is_relative_to(dist) or archive.resolve() != archive:
         raise ValueError("use the locally built archive, not a link")
     with TemporaryDirectory(prefix=".s-", dir=dist) as tmp:
@@ -38,7 +38,7 @@ def verify(folder):
                 target.parent.mkdir(exist_ok=True, parents=True)
                 with target.open("xb") as out:
                     out.write(data)
-        py = staged / ".local/venv-1.0/Scripts/python.exe"
+        py = staged / ".local/venv-1.1/Scripts/python.exe"
 
         def doctor(command):
             p = subprocess.run(command, shell=False, env=env, cwd=staged, capture_output=True, timeout=360,
@@ -54,7 +54,7 @@ def verify(folder):
                 raise SystemExit(1)
             assert py.is_file() and not (staged / ".venv").exists()
             assert not (staged / ".env").exists() and not (profile / "codex").exists()
-            run_clean([py, "-B", "-c", "import finereport_mcp as m; assert m.__version__=='1.0.0'"],
+            run_clean([py, "-B", "-c", "import finereport_mcp as m; assert m.__version__=='1.1.0'"],
                       profile, env, timeout=30)
 
         doctor([os.environ["COMSPEC"], "/d", "/c", "setup.cmd --doctor"])

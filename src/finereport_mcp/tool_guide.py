@@ -1,0 +1,330 @@
+"""Discover registered MCP tools and validate proposed calls without invoking them."""
+from __future__ import annotations
+
+from difflib import get_close_matches
+import re
+
+from jsonschema import Draft202012Validator
+
+from .db_probe import DBX_HINT, DBX_SOURCES, check_columns, check_distinct, check_probe
+from .input_checks import InputIssue
+from .storage import bounded_json
+from .validators.native_sql import case_review, missing_reason
+from .validators.sql_validator import simple_sql_issue
+
+SQL_GUIDANCE = (
+    "帆软原生功能优先。写 SQL 前先判断能否用分组、横纵扩展、父子格、数据字典、条件属性和公式完成。"
+    "SQL 主要负责取数、关联、过滤及必要的业务计算。先用 fr_validate_sql_simplicity 检查拟写的查询。"
+    "确需保留 CASE WHEN 或 CASE 值 WHEN 时，每个 CASE 后紧跟具体业务理由，例如 "
+    "CASE /* 保留理由：统一跨报表地区分组键，避免空地区拆成多组 */ WHEN ... END。"
+    "交付时向用户逐项说明保留理由和改用原生功能的影响，不能用注释豁免写死交叉表列。"
+    "AI 新写或改写数据集必须使用满足需求的最简单 SQL，优先复用原查询，只取必要字段。"
+    "SQL 必须合理换行，方便用户在设计器阅读。SELECT、FROM、各 JOIN、WHERE、GROUP BY、HAVING、ORDER BY 分行，"
+    "长字段列表每行一个字段，复杂计算和 CASE 分层缩进，筛选条件及可选联动条件逐行对齐。"
+    "使用真实换行，严禁在字符串、带引号标识符或帆软 ${...} 表达式内部断行。"
+    "能用帆软分组、父子格、横纵扩展和汇总完成的展示，禁止用成排 CASE WHEN 写死列。"
+    "参数联动优先用控件字典和简短条件，多选用受限值域的 IN，禁止堆叠 CAST、COALESCE、LOCATE 做匹配。"
+    "保留必要的业务计算、权限过滤和安全绑定，禁止拼接自由文本或绕过检查直接写模板。"
+)
+SQL_WRITERS = {
+    "fr_build_cpt", "fr_create_cpt_from_sql", "fr_patch_dataset_sql",
+    "fr_create_dataset", "fr_update_dataset", "fr_apply_changeset",
+    "fr_build_fvs", "fr_edit_fvs",
+}
+
+EXAMPLES = {
+    "fr_convert_units": {"value":15,"unit":"pt"},
+    "fr_check_pagination": {"viewlet":"example.cpt","column_counts":{"C":5},"row_counts":{"4":9},
+                            "require_single_width":True},
+    "fr_check_crosstab": {"viewlet":"example.cpt","row_cells":["A4","B4"],"column_cell":"C3","value_cell":"C4"},
+    "fr_compare_layout": {"viewlet":"example.cpt","reference_viewlet":"demo/NewbieGuide/交叉报表.cpt"},
+    "fr_edit_cpt_grid": {"viewlet":"example.cpt","output_viewlet":"example-layout.cpt","operations":[
+        {"op":"set_cell","coord":"A1","style":{"font_size_pt":15,"bold":True}},
+        {"op":"set_cell","coord":"A3","diagonal_header":{"labels":["列","行"]}},
+        {"op":"set_dimensions","col_widths":{"A":"90px"},"row_heights":{"3":"18pt"}},
+        {"op":"set_page_layout","paper":"A4","orientation":"landscape","margins_mm":{"left":8,"right":8}}]},
+    "fr_validate_param_linkage": {"viewlet": "example.cpt", "parent": "classno", "child": "studentno"},
+    "fr_check_param_expressions": {"viewlet":"example.cpt"},
+    "fr_check_dictionary_quality": {"viewlet":"example.cpt","widget":"sku_ids","params":{"cat_id":6}},
+    "fr_audit_precision": {"viewlet":"example.cpt","keys":["订单ID","产品ID"]},
+    "fr_reconcile_reports": {"viewlet":"B.cpt","reference_viewlet":"A.cpt","keys":["d.订单ID","产品ID"],
+                             "reference_keys":["订单ID","产品ID"]},
+    "fr_set_production_pagination": {"viewlet":"example.cpt","fixed_rows":30,"horizontal_center":True},
+    "fr_set_writeback_page": {"viewlet":"example.cpt","unload_check":True,"toolbar":{"append":True,"delete":True}},
+    "fr_test_param_scenarios": {"viewlet": "example.cpt", "parent": "classno", "child": "studentno", "dataset": "ds1"},
+    "fr_validate_sql_simplicity": {"sql": "SELECT\n    CLASSNO,\n    STUDENTNO,\n    NAME,\n    COURSE,\n    GRADE\nFROM STSCORE\nWHERE CLASSNO='${classno}'"},
+    "fr_validate_grid_logic": {"viewlet": "example.cpt"},
+    "fr_validate_requirements": {"viewlet": "example.cpt", "required_columns": ["ds1.STUDENTNO", "ds1.NAME"],
+                                 "required_headers": ["学号", "姓名"], "required_widgets": ["classno", "studentno"]},
+    "fr_preview_verify": {"viewlet": "example.cpt", "params": {"classno": "Class1"}, "expected_headers": ["姓名"]},
+    "fr_schema_columns": {"table": "STSCORE"},
+    "fr_db_distinct": {"table": "STSCORE", "column": "CLASSNO", "limit": 20},
+    "fr_db_probe": {"action": "columns", "table": "STSCORE"},
+    "fr_db_dry_run": {"sql": "SELECT DISTINCT CLASSNO\nFROM STSCORE\nORDER BY CLASSNO", "limit": 10},
+    "fr_search_templates": {"query": "应收应付", "ext": "cpt"},
+    "fr_inspect_template": {"viewlet": "GettingStarted.cpt"},
+    "fr_inspect_grid": {"viewlet": "GettingStarted.cpt", "row_end": 10},
+    "fr_inspect_fvs": {"viewlet": "demo/example.fvs"},
+    "fr_build_cpt": {"output_viewlet": "exercises/example.cpt", "spec": {
+        "datasets": [{"name": "ds1", "database_name": "FRDemo", "params": ["banji"],
+                      "sql": "SELECT CLASSNO\nFROM STSCORE\nWHERE CLASSNO='${banji}'"}],
+        "cells": [{"coord": "A1", "text": "班级", "style": {"bold": True, "border_color": "#7F9DB9"}},
+                  {"coord": "A2", "ds_col": "ds1.CLASSNO", "mode": "group", "expand": "vertical"}]}},
+    "fr_search_docs": {"query": "下拉复选框 参数联动"},
+    "fr_tool_help": {"tool": "fr_build_cpt"},
+}
+# Populated from the FastMCP Tool objects at registration, not a second schema list.
+CATALOG = {}
+
+
+def remember(tool):
+    CATALOG[tool.name] = (tool.description, Draft202012Validator(tool.parameters))
+
+
+def _field_names(keys):
+    # Never include unknown values, SQL, filesystem paths or unrestricted user strings.
+    return "、".join(sorted(k if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,39}", k)
+                           else "未声明字段" for k in keys)[:8])
+
+
+def _types(prop):
+    return {v.get("type", "JSON") for v in prop.get("anyOf", [prop])}
+
+
+def _dbx_request(data):
+    return str(data.get("source", "")).lower().strip() in DBX_SOURCES
+
+
+def _submitted_sql(name, data):
+    """Only inspect SQL supplied for writing, never inherited queries or embedded data."""
+    if name == "fr_create_cpt_from_sql":
+        yield "sql", data.get("sql")
+    elif name == "fr_patch_dataset_sql":
+        yield "new_sql", data.get("new_sql")
+    elif name in ("fr_create_dataset", "fr_update_dataset"):
+        key = "spec" if name == "fr_create_dataset" else "changes"
+        if isinstance(data.get(key), dict):
+            yield key + ".sql", data[key].get("sql")
+    elif name == "fr_build_cpt":
+        spec = data["spec"]
+        if isinstance(spec, dict) and isinstance(spec.get("datasets"), list):
+            for i, ds in enumerate(spec["datasets"]):
+                if isinstance(ds, dict):
+                    yield f"spec.datasets[{i}].sql", ds.get("sql")
+    elif name in ("fr_build_fvs", "fr_edit_fvs"):
+        ops = data.get("operations")
+        if isinstance(ops, str):
+            try:
+                ops = bounded_json(ops)
+            except (ValueError, RecursionError):
+                raise InputIssue("operations 请传数组或合法的 JSON 数组字符串") from None
+        if isinstance(ops, list):
+            for i, op in enumerate(ops):
+                if isinstance(op, dict) and op.get("op") == "set_dataset":
+                    yield f"operations[{i}].sql", op.get("sql")
+    elif name == "fr_apply_changeset":
+        for i, step in enumerate(data["steps"]):
+            if step.get("tool") in ("fr_create_dataset", "fr_update_dataset") and isinstance(step.get("args"), dict):
+                for path, sql in _submitted_sql(step["tool"], step["args"]):
+                    yield f"steps[{i}].args.{path}", sql
+
+
+def _hint(name, data):
+    if name in ("fr_db_probe", "fr_schema_columns", "fr_db_distinct", "fr_db_dry_run"):
+        if _dbx_request(data):
+            return DBX_HINT
+        if data.get("action") == "distinct" or name == "fr_db_distinct":
+            return '本地去重改用 fr_db_distinct，参数 {"table":"STSCORE","column":"CLASSNO"}，不传 type 或 action'
+        if name == "fr_db_probe":
+            return "查列可用 fr_schema_columns。fr_db_probe 的 action 可选 tables、columns、indexes、relations、profile"
+    if name == "fr_build_cpt":
+        return "请核对 spec.datasets[].params 参数数组及 spec.cells[].coord、ds_col、style"
+    if "viewlet" in data or "output_viewlet" in data:
+        return "用 fr_search_templates 核对相对路径与扩展名，CPT 用 fr_inspect_grid，FVS 用 fr_inspect_fvs"
+    return "请核对参数类型和字段名"
+
+
+def diagnose(name, data, *, preflight=False):
+    """Return only safe, actionable validation hints. Never invoke a tool or touch a database."""
+    _, validator = CATALOG[name]
+    schema = validator.schema
+    props = schema["properties"]
+    if not isinstance(data, dict):
+        return "参数需要 JSON 对象"
+    problems = []
+    missing = set(schema.get("required", [])) - data.keys()
+    extra = data.keys() - props.keys()
+    if missing:
+        problems.append("缺少必填字段 " + _field_names(missing))
+    if extra:
+        problems.append("未声明字段 " + _field_names(extra))
+    for key in props:
+        if key not in data:
+            continue
+        value = data[key]
+        types = _types(props[key])
+        # JSON Schema accepts integral floats. Do not coerce flags or counters.
+        if (value is not None and "integer" in types and not types.intersection({"number", "string"})
+                and type(value) is not int):
+            problems.append(f"{key} 需要 integer 整数")
+        elif value is not None and "boolean" in types and types <= {"boolean", "null"} and type(value) is not bool:
+            problems.append(f"{key} 需要 boolean 布尔值")
+    if not problems:
+        error = next(validator.iter_errors(data), None)
+        if error is not None:
+            key = next(iter(error.path), None)
+            if key in props:
+                problems.append(f"{key} 需要 " + "/".join(sorted(_types(props[key]))))
+            else:
+                problems.append("输入结构与工具声明不符")
+    if problems:
+        return "。".join(problems[:4] + ["允许字段 " + "、".join(props), _hint(name, data)])
+    try:
+        if name == "fr_convert_units":
+            from .grid_units import fr_convert_units
+            fr_convert_units(**data)
+        if name == "fr_check_pagination":
+            from .pagination import counts
+            counts(data.get("column_counts"), True)
+            counts(data.get("row_counts"), False)
+        if name == "fr_check_param_expressions" and bool(data.get("viewlet")) == bool(data.get("sql")):
+            return "请只传 viewlet 或非空 sql"
+        if name in ("fr_check_dictionary_quality","fr_audit_precision","fr_reconcile_reports"):
+            from .production_audit import _columns, _options
+            _options(data.get("params"),data.get("limit",10),data.get("scale",2))
+            if name=="fr_reconcile_reports":
+                _columns(data["keys"])
+                if data.get("reference_keys") is not None:
+                    _columns(data["reference_keys"])
+                    if len(data["reference_keys"])!=len(data["keys"]):
+                        return "两侧业务键必须逐列对应"
+        if name=="fr_set_production_pagination" and data.get("fixed_rows") is not None and not 0<=data["fixed_rows"]<=500:
+            return "fixed_rows 应为 0–500 的整数，0 关闭固定行数"
+        if name == "fr_compare_layout" and not (0 <= data.get("tolerance_pct",10) <= 100 and 1 <= data.get("limit",80) <= 300):
+            return "tolerance_pct 范围 0–100，limit 范围 1–300"
+        if name == "fr_check_crosstab":
+            coords = [s.strip().upper() for s in [*data["row_cells"], data["column_cell"], data["value_cell"]]]
+            if (not 3 <= len(coords) <= 14 or len(set(coords)) != len(coords) or
+                    any(not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,5}", addr) for addr in coords)):
+                return "row_cells 用 1 至 12 个行维度坐标，另传 column_cell、value_cell。坐标如 A4，不可重复"
+            if data.get("expected_aggregation","sum") not in ("sum","average","min","max","count"):
+                return "expected_aggregation 支持 sum、average、min、max、count"
+        if name == "fr_edit_cpt_grid" and preflight:
+            from .grid_engine import check_layout_op
+            ops = data["operations"]
+            if isinstance(ops,str):
+                try:
+                    ops = bounded_json(ops)
+                except (ValueError, RecursionError):
+                    return "operations 请传数组或合法的 JSON 数组字符串"
+            if not isinstance(ops,list) or not ops:
+                return "operations 应为非空操作数组"
+            for i, op in enumerate(ops):
+                if not isinstance(op,dict) or not isinstance(op.get("op"), str):
+                    return f"operations[{i}] 需要带 op 的对象"
+                try:
+                    check_layout_op(op,preflight=True)
+                except InputIssue as exc:
+                    return f"operations[{i}] {exc}"
+        if name == "fr_set_cell_style":
+            from .grid_units import normalize_style
+            normalize_style(data["style"])
+        if name in ("fr_validate_param_linkage", "fr_test_param_scenarios"):
+            parent, child = data.get("parent"), data.get("child")
+            if (parent is None) != (child is None) or parent is not None and (not parent or not child or parent == child):
+                return "parent 和 child 需同时传入两个不同的控件名，或同时省略"
+            if not 2 <= data.get("max_parents", 10) <= 30:
+                return "max_parents 应为 2 到 30 的整数"
+            if data.get("submit_mode", "any") not in ("any", "manual", "auto"):
+                return "submit_mode 可选 any、manual、auto"
+        if name == "fr_validate_sql_simplicity":
+            items = [data[k] for k in ("sql", "viewlet") if data.get(k) is not None]
+            if len(items) != 1 or not items[0].strip():
+                return "只传一项非空 sql 或 viewlet"
+        if name == "fr_validate_requirements":
+            if not any(data.get(k) for k in ("required_headers","required_columns","required_widgets","required_groups")):
+                return "至少提供 required_headers、required_columns、required_widgets 或 required_groups 之一"
+            if any(v not in ("vertical","horizontal") for v in (data.get("required_groups") or {}).values()):
+                return "required_groups 的值应为 vertical 或 horizontal"
+        if name == "fr_preview_verify" and (not 1 <= data.get("timeout_sec", 15) <= 60 or
+                data.get("expected_rows") is not None and data["expected_rows"] < 1):
+            return "expected_rows 为包含表头的正整数，timeout_sec 范围为 1 到 60 秒"
+        if name == "fr_db_probe":
+            check_probe(**data)
+        elif name == "fr_db_distinct":
+            check_distinct(**data)
+        elif name == "fr_schema_columns":
+            check_columns(**data)
+            if preflight and _dbx_request(data):
+                return DBX_HINT
+        elif name == "fr_build_cpt":
+            spec = data["spec"]
+            if isinstance(spec, str):
+                try:
+                    spec = bounded_json(spec)
+                except (TypeError, ValueError, RecursionError):
+                    return "spec 请传 JSON 对象或合法的 JSON 对象字符串"
+            if preflight:
+                from .grid_engine import check_build_shape
+                check_build_shape(spec)
+            if not data["output_viewlet"].lower().endswith(".cpt"):
+                return "output_viewlet 应为以 .cpt 结尾的相对路径"
+            data = dict(data, spec=spec)
+        if name in SQL_WRITERS:
+            for path, sql in _submitted_sql(name, data):
+                if isinstance(sql, str) and (issue := simple_sql_issue(sql)):
+                    return f"字段 {path} 的查询过于复杂。{issue}"
+                if isinstance(sql, str) and "${" in sql:
+                    from .param_scenarios import expressions
+                    check = expressions({"candidate":sql})
+                    if check["fail_count"]:
+                        return f"字段 {path} 存在参数表达式风险。请用 fr_check_param_expressions 检查。" + next(
+                            (i["detail"] for i in check["issues"] if i["level"]=="FAIL"),"请核对占位符")
+                if isinstance(sql, str):
+                    for finding in case_review(sql):
+                        if not finding["reason_provided"]:
+                            fvs = name in ('fr_build_fvs','fr_edit_fvs') or str(data.get('viewlet','')).lower().endswith('.fvs')
+                            return f"字段 {path}，" + missing_reason(finding, fvs=fvs)
+        viewlet = data.get("viewlet")
+        if isinstance(viewlet, str):
+            if "fvs" in name and viewlet.lower().endswith(".cpt"):
+                return "当前是 CPT 模板，使用 fr_inspect_template 或 fr_inspect_grid"
+            if name in ("fr_inspect_grid", "fr_edit_cpt_grid") and viewlet.lower().endswith(".fvs"):
+                return "当前是 FVS 看板，使用 fr_inspect_fvs 或 fr_edit_fvs"
+    except InputIssue as exc:
+        return str(exc)
+    return None
+
+
+def _suggest(name):
+    return get_close_matches(name[:100], CATALOG, n=4, cutoff=0.55)
+
+
+def error_message(name, reason):
+    return f'V001 unexpected input: {name}，{reason}。可调用 fr_tool_help({{"tool":"{name}"}}) 查看声明'
+
+
+def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
+    """查真实工具名、说明、参数 Schema 和常用示例。tool 传 fr_ 名称或关键词。可选 arguments 仅静态检查参数，不读库、不生成文件、不调用目标工具。"""
+    name = tool.strip().removeprefix("mcp__finereport__")
+    if not name or len(name) > 150:
+        raise InputIssue("tool 需要工具名或短关键词")
+    if name not in CATALOG:
+        if name in ("schema_columns", "mcp__dbx__schema_columns"):
+            return dict(ok=False, next_action=DBX_HINT, matches=["fr_schema_columns"])
+        words = name.lower().split()
+        matches = [k for k, (desc, _) in CATALOG.items()
+                   if all(w in (k + " " + (desc or "")).lower() for w in words)]
+        return dict(ok=False, matches=matches[:15] or _suggest(name),
+                    next_action="请用返回的已注册工具名查询参数，勿自行拼接工具名")
+    desc, validator = CATALOG[name]
+    result = dict(ok=True, tool=name, description=desc, input_schema=validator.schema,
+                  scope="静态检查参数、SQL 简洁性和 CASE 原生替代方案及保留理由。未执行目标工具、完整 SQL 门禁或数据库查询")
+    if name in EXAMPLES:
+        result["example"] = EXAMPLES[name]
+    if arguments is not None:
+        reason = diagnose(name, arguments, preflight=True)
+        result.update(valid=not reason, ok=not reason)
+        if reason:
+            result["error"] = reason
+    return result

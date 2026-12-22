@@ -12,9 +12,13 @@ from xml.sax.saxutils import escape as xml_escape
 from copy import deepcopy
 from lxml import etree as XML
 from . import charts
+from . import grid_units as units
+from .pagination import audit_pagination, axes, sizing
+from .input_checks import InputIssue, normalize_build
 from .storage import child, dump_xml, parse_xml, unique
 from .config import Settings, resolve_viewlet_path
 from .gates import run_js_gate, run_sql_gate
+from .sql_layout import format_dataset_sql
 from .data_columns import (
     AGGREGATIONS,
     DEFAULT_SUM,
@@ -35,10 +39,10 @@ from .xml_engine import (
 )
 
 TZ8 = timezone(timedelta(hours=8))
-DEFAULT_ROW_HEIGHT_EMU = 723900
-DEFAULT_COL_WIDTH_EMU = 2743200
-EMU_PER_CHAR = 290000
-EMU_PER_PT = 38100
+DEFAULT_ROW_HEIGHT_EMU = units.DEFAULT_HEIGHT
+DEFAULT_COL_WIDTH_EMU = units.DEFAULT_WIDTH
+EMU_PER_CHAR = units.FU['ch']
+EMU_PER_PT = units.FU['px']  # legacy public constant, historically a pixel at 96 dpi
 
 OP_CODE_MAP = {
     "==": "0",
@@ -130,6 +134,8 @@ def _parse_coord_or_range(spec: dict[str, Any]) -> tuple[int, int, int, int]:
 
 
 def _col_letter_to_idx(col_str: str) -> int:
+    if not re.fullmatch('[A-Za-z]{1,3}', col_str.strip()):
+        raise InputIssue('列号应为字母，如 A 或 AB')
     c, _ = parse_a1(f"{col_str.strip()}1")
     return c
 
@@ -164,10 +170,10 @@ def _shift_a1_ref(ref: str, at_col: int, delta: int = 1) -> str:
 
 
 def _style_xml(style_spec: dict[str, Any] | None) -> tuple[tuple[Any, ...], str]:
-    st = style_spec or {}
+    st = units.normalize_style(style_spec if style_spec is not None else {})
     if not isinstance(st, dict):
         raise ValueError('style 应为对象')
-    extra = set(st) - {'font', 'size', 'align', 'valign', 'bold', 'underline', 'fg', 'bg', 'format', 'border', 'border_color'}
+    extra = set(st) - {'font', 'size', 'align', 'valign', 'bold', 'underline', 'fg', 'bg', 'format', 'border', 'border_color', 'borders'}
     if extra:
         raise ValueError('未知样式字段 ' + ', '.join(sorted(extra)))
     align_raw = st.get("align", "center")
@@ -190,7 +196,24 @@ def _style_xml(style_spec: dict[str, Any] | None) -> tuple[tuple[Any, ...], str]
     border_color = _parse_color(st.get("border_color"), default=-4144960)
     font_name = str(st.get("font", "Microsoft YaHei UI"))
 
-    key = (font_name, align, valign, bold, underline, size, fg, bg, fmt, border, border_color)
+    sides = st.get("borders", {})
+    if (not isinstance(sides, dict) or sides.keys() - {"top", "bottom", "left", "right"}
+            or (sides and not border)):
+        raise InputIssue("style.borders 需为 top/bottom/left/right 对象，不能与 border=false 同用")
+    edges = []
+    for side in ("top", "bottom", "left", "right"):
+        opts = sides.get(side, {})
+        if not isinstance(opts, dict) or opts.keys() - {"style", "color"}:
+            raise InputIssue(f"style.borders.{side} 只接受 style、color")
+        line = opts.get("style", 1)
+        if type(line) is not int or not 0 <= line <= 13:
+            raise InputIssue(f"style.borders.{side}.style 需为 0–13 的整数")
+        try:
+            edge_color = _parse_color(opts.get("color"), default=border_color)
+        except ValueError:
+            raise InputIssue(f"style.borders.{side}.color 需为 #RRGGBB 或整数") from None
+        edges.append((side.title(), line, edge_color))
+    key = (font_name, align, valign, bold, underline, size, fg, bg, fmt, border, tuple(edges))
     v_attr = f' vertical_alignment="{valign}"' if valign is not None else ""
     lines = [f'<Style horizontal_alignment="{align}"{v_attr} imageLayout="1">']
     if fmt is not None:
@@ -210,9 +233,9 @@ def _style_xml(style_spec: dict[str, Any] | None) -> tuple[tuple[Any, ...], str]
         lines.append('<Background name="NullBackground"/>')
     if border:
         lines.append("<Border>")
-        for side in ("Top", "Bottom", "Left", "Right"):
+        for side, line, edge_color in edges:
             lines.append(
-                f'<{side} style="1"><color><FineColor color="{border_color}" hor="-1" ver="-1"/></color></{side}>'
+                f'<{side} style="{line}"><color><FineColor color="{edge_color}" hor="-1" ver="-1"/></color></{side}>'
             )
         lines.append("</Border>")
     else:
@@ -379,15 +402,19 @@ def _build_cell_widget_xml(widget_spec: dict[str, Any] | str | None) -> str:
 
 
 def _check_cell(spec, datasets, *, editing=False):
-    fields = {'coord', 'c', 'r', 'cs', 'rs', 'style', 'style_idx', 'text', 'formula', 'ds_col', 'mode',
+    fields = {'coord', 'c', 'r', 'cs', 'rs', 'style', 'style_idx', 'text', 'formula', 'ds_col', 'mode', 'diagonal_header',
               'aggregation', 'highlights', 'hyperlinks', 'widget', 'expand', 'left_parent', 'top_parent'}
     extra = set(spec) - fields - ({'op', 'sheet', 'block', 'row'} if editing else set())
     if extra:
         raise ValueError('未知单元格字段 ' + ', '.join(sorted(extra)))
     if editing and not (fields - {'coord', 'c', 'r'}).intersection(spec) and ':' not in spec.get('coord', ''):
         raise ValueError('请指定需要修改的单元格属性')
-    if sum(k in spec for k in ('text', 'formula', 'ds_col')) > 1:
-        raise ValueError('text/formula/ds_col 只能指定一个')
+    if sum(k in spec for k in ('text', 'formula', 'ds_col', 'diagonal_header')) > 1:
+        raise InputIssue('text/formula/ds_col/diagonal_header 只能指定一个')
+    if 'diagonal_header' in spec:
+        units.diagonal(spec['diagonal_header'])
+        if 'mode' in spec or 'aggregation' in spec:
+            raise InputIssue('diagonal_header 不支持 mode 或 aggregation')
     if 'style' in spec and 'style_idx' in spec:
         raise ValueError('style 和 style_idx 只能指定一个')
     if 'mode' in spec and spec['mode'] not in ('list', 'group', 'summary'):
@@ -434,6 +461,8 @@ def _build_cell_xml(spec: dict[str, Any], reg: StyleRegistry) -> str:
         parts.append("</O>")
     elif ds_col is not None:
         parts.append(XML.tostring(build_ds_column(spec), encoding='unicode'))
+    elif 'diagonal_header' in spec:
+        parts.append(XML.tostring(units.diagonal(spec['diagonal_header']), encoding='unicode'))
     elif text is not None:
         parts.append(f"<O>\n{_cdata(str(text))}</O>")
 
@@ -494,7 +523,7 @@ def _node_leaf_count(node: Any) -> int:
 
 def _expand_header_tree(
     header_tree: dict[str, Any],
-    col_widths_map: dict[int, float],
+    col_widths_map: dict[int, int],
 ) -> list[dict[str, Any]]:
     start_row = max(1, int(header_tree.get("start_row", 1))) - 1
     start_col = _col_letter_to_idx(str(header_tree.get("start_col", "A")))
@@ -543,7 +572,7 @@ def _expand_header_tree(
                     {"c": c, "r": start_row + depth_offset, "cs": 1, "rs": rs, "text": title, "style": st}
                 )
                 if "width" in node_obj and c not in col_widths_map:
-                    col_widths_map[c] = float(node_obj["width"])
+                    col_widths_map[c] = units.length(node_obj["width"], 'ch', field='header_tree.width')
             c += cs
         return c
 
@@ -797,7 +826,7 @@ def _build_param_panel_xml(
         + "\n</MobileWidgetList>\n"
         "<FrozenWidgets/>\n"
         "<Display display=\"true\"/>\n"
-        "<DelayDisplayContent delay=\"false\"/>\n"
+        f'<DelayDisplayContent delay="{delay_playing}"/>\n'
         "<UseParamsTemplate use=\"true\"/>\n"
         "<Position position=\"0\"/>\n"
         f'<Design_Width design_width="{design_width}"/>\n'
@@ -820,8 +849,56 @@ def _parse_range_pair(span_str: str, is_col: bool = False) -> tuple[int, int]:
     else:
         a, b = s, s
     if is_col:
-        return _col_letter_to_idx(a), _col_letter_to_idx(b)
-    return max(0, int(a) - 1), max(0, int(b) - 1)
+        first, last = _col_letter_to_idx(a), _col_letter_to_idx(b)
+    else:
+        first, last = int(a)-1, int(b)-1
+    if not 0 <= first <= last <= 100000:
+        raise InputIssue('重复范围必须按升序，行号从 1 开始')
+    return first, last
+
+
+def _check_build_cell(item, datasets, path):
+    try:
+        _parse_coord_or_range(item)
+    except (TypeError, ValueError, OverflowError):
+        raise InputIssue(f"{path}.coord 应为 A1 坐标或区域，也可传从 0 开始的 c、r") from None
+    try:
+        _check_cell(item, datasets)
+    except InputIssue as exc:
+        raise InputIssue(f'{path} {exc}') from None
+    except ValueError:
+        if "ds_col" in item:
+            try:
+                name, _ = split_binding(item["ds_col"])
+            except ValueError:
+                raise InputIssue(f'{path}.ds_col 请传 "ds1.CLASSNO" 或包含 ds、col 的对象') from None
+            if name not in datasets:
+                raise InputIssue(f"{path}.ds_col 引用了未在 spec.datasets 声明的数据集") from None
+        if sum(k in item for k in ("text", "formula", "ds_col")) > 1:
+            raise InputIssue(f"{path} 只能指定 text、formula、ds_col 之一") from None
+        if "mode" in item or "aggregation" in item:
+            raise InputIssue(f"{path} 数据列需绑定 ds_col，mode 可选 group/list/summary，"
+                             "aggregation 仅适用于汇总") from None
+        raise InputIssue(f"{path} 存在无效字段。请核对 coord、text/formula/ds_col、style、expand 与父格") from None
+
+
+def check_build_shape(spec):
+    """Check proposed calls without running SQL gates or touching a template."""
+    parsed = normalize_build(spec)
+    _dimension_map(parsed.get('col_widths', {}), True)
+    _dimension_map(parsed.get('row_heights', {}), False)
+    units.paper_config(parsed.get('page') or {}, building=True)
+    datasets = {ds["name"] for ds in parsed["datasets"]}
+    for i, item in enumerate(parsed["cells"]):
+        path = f"spec.cells[{i}]"
+        _check_build_cell(item, datasets, path)
+        if "style" in item:
+            try:
+                _style_xml(item["style"])
+            except InputIssue as exc:
+                raise InputIssue(f"{path}.{exc}") from None
+            except (ValueError, TypeError, AttributeError, OverflowError):
+                raise InputIssue(f"{path}.style 请核对颜色、字体、对齐和边框字段") from None
 
 
 def build_cpt_from_spec(
@@ -837,31 +914,24 @@ def build_cpt_from_spec(
     cfg = settings or Settings.load()
     if dst.suffix.lower() != '.cpt':
         raise ValueError('普通报表必须以 .cpt 结尾')
-    datasets_spec = spec.get("datasets") or []
+    spec = normalize_build(spec)
+    datasets_spec = spec["datasets"]
     datasets = {str(d.get('name', '')).strip() for d in datasets_spec}
-    if len(datasets) != len(datasets_spec):
-        raise ValueError('数据集名称重复')
 
     # 1. SQL 门禁预检 + 构建 <TableDataMap>
     td_blocks: list[str] = []
     inferred_param_defaults: dict[str, str] = {}
     for ds in datasets_spec:
         ds_name = str(ds.get("name", "")).strip()
-        sql = str(ds.get("sql", "")).strip()
+        sql = format_dataset_sql(str(ds.get("sql", "")).strip())
         db_name = str(ds.get("database_name", "FRDemo")).strip()
-        if not ds_name or not sql:
-            raise ValueError(f"数据集缺少 name 或 sql: {ds!r}")
 
         raw_params = ds.get("params")
         if raw_params is None:
             param_names = [p for p in _extract_sql_params(sql) if not p.startswith("fine_")]
             param_objs = [{"name": p, "default": ""} for p in param_names]
         else:
-            param_objs = [
-                {"name": str(p["name"]).strip(), "default": str(p.get("default", ""))}
-                for p in raw_params
-                if str(p.get("name", "")).strip()
-            ]
+            param_objs = raw_params
             param_names = [p["name"] for p in param_objs]
 
         gate = run_sql_gate(
@@ -911,32 +981,32 @@ def build_cpt_from_spec(
         )
 
     # 2. 收集列宽 & 展开 header_tree + cells
-    col_widths_map: dict[int, float] = {}
-    cw_spec = spec.get("col_widths")
-    if isinstance(cw_spec, dict):
-        for k, v in cw_spec.items():
-            col_widths_map[_col_letter_to_idx(str(k))] = float(v)
-    elif isinstance(cw_spec, list):
-        for idx, v in enumerate(cw_spec):
-            col_widths_map[idx] = float(v)
+    col_widths_map = _dimension_map(spec.get("col_widths", {}), True)
 
     all_cell_specs: list[dict[str, Any]] = []
     header_tree = spec.get("header_tree")
     if header_tree:
         all_cell_specs.extend(_expand_header_tree(header_tree, col_widths_map))
-    for c_spec in spec.get("cells") or []:
-        all_cell_specs.append(c_spec)
+    header_count = len(all_cell_specs)
+    all_cell_specs.extend(spec["cells"])
 
     if not all_cell_specs and not spec.get('charts'):
         raise ValueError("spec 至少需提供 header_tree、cells 或 charts")
 
     reg = StyleRegistry()
     cell_xmls = []
-    for item in all_cell_specs:
-        _check_cell(item, datasets)
-        if 'style_idx' in item and not 0 <= int(item['style_idx']) < len(reg.styles):
-            raise ValueError('样式索引越界')
-        cell_xmls.append(_build_cell_xml(item, reg))
+    for n, item in enumerate(all_cell_specs):
+        path = "spec.header_tree" if n < header_count else f"spec.cells[{n-header_count}]"
+        _check_build_cell(item, datasets, path)
+        try:
+            if 'style_idx' in item and not 0 <= int(item['style_idx']) < len(reg.styles):
+                raise InputIssue("style_idx 超出已有样式范围")
+            cell_xmls.append(_build_cell_xml(item, reg))
+        except InputIssue as exc:
+            raise InputIssue(f"{path}.{exc}") from None
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise InputIssue(f"{path} 请检查 coord、style 和内容。text/formula/ds_col/diagonal_header 四选一，"
+                             "数据列需引用已声明的数据集，mode 为 group/list/summary") from exc
 
     # 计算总行列范围
     max_col = max([0] + list(col_widths_map.keys()))
@@ -946,20 +1016,11 @@ def build_cpt_from_spec(
         max_col = max(max_col, c0 + cs - 1)
         max_row = max(max_row, r0 + rs - 1)
 
-    col_w_list = [
-        (0 if col_widths_map.get(i) == 0 else (int(round(col_widths_map[i] * EMU_PER_CHAR)) if i in col_widths_map else DEFAULT_COL_WIDTH_EMU))
-        for i in range(max_col + 1)
-    ]
+    col_w_list = [col_widths_map.get(i, DEFAULT_COL_WIDTH_EMU) for i in range(max_col + 1)]
     col_widths_str = ",".join(str(w) for w in col_w_list)
 
-    rh_spec = spec.get("row_heights") or {}
-    row_h_map: dict[int, int] = {}
-    if isinstance(rh_spec, dict):
-        for k, v in rh_spec.items():
-            row_h_map[max(0, int(k) - 1)] = int(round(float(v) * EMU_PER_PT))
-    elif isinstance(rh_spec, list):
-        for idx, v in enumerate(rh_spec):
-            row_h_map[idx] = int(round(float(v) * EMU_PER_PT))
+    row_h_map = _dimension_map(spec.get("row_heights", {}), False)
+    max_row = max(max_row, max(row_h_map, default=0))
     row_heights_str = ",".join(str(row_h_map.get(r, DEFAULT_ROW_HEIGHT_EMU)) for r in range(max_row + 1))
 
     # 3. 页面布局（冻结、重复表头、自适应纸张）
@@ -992,13 +1053,8 @@ def build_cpt_from_spec(
 
     freeze_tag = f'<FrozenColumnRow columnrow="{freeze}"/>\n' if freeze else ""
     total_col_emu = sum(w for w in col_w_list if w > 0)
-    paper_w = int(page.get("paper_width_emu", 0))
-    auto_fit = page.get("auto_fit_paper", not paper_w)
-    if type(auto_fit) is not bool:
-        raise ValueError('auto_fit_paper 必须是布尔值')
-    if auto_fit or paper_w == 0:
-        paper_w = max(paper_w, max(28560000, total_col_emu + 2000000))
-    paper_h = int(page.get("paper_height_emu", 42768000))
+    paper = units.paper_config(page, building=True, design_width=total_col_emu)
+    paper_xml = XML.tostring(paper, encoding='unicode')
 
     # 4. 参数面板
     param_attr_xml, _ = _build_param_panel_xml(spec.get("param_panel"), inferred_param_defaults, cfg)
@@ -1030,10 +1086,7 @@ def build_cpt_from_spec(
         "<ReportAttrSet>\n"
         '<ReportSettings headerHeight="0" footerHeight="0">\n'
         f"{freeze_tag}"
-        "<PaperSetting>\n"
-        f'<PaperSize width="{paper_w}" height="{paper_h}"/>\n'
-        '<Margin top="360000" left="360000" bottom="360000" right="360000"/>\n'
-        "</PaperSetting>\n"
+        f"{paper_xml}\n"
         '<Background name="ColorBackground"><color><FineColor color="-1" hor="-1" ver="-1"/></color></Background>\n'
         "</ReportSettings>\n"
         '<Header reportPageType="0"><Background name="NullBackground"/><LeftList/><CenterList/><RightList/></Header>\n'
@@ -1082,9 +1135,12 @@ def build_cpt_from_spec(
             "next_action": "请根据 semantics.issues 修复坐标重叠或无效父格后重试",
         }
 
+    layout_report = audit_pagination(root_parsed)
+    warnings.extend(i['detail'] for i in layout_report['issues'] if i['code'] != 'PG05')
     hygiene = _write_lf_utf8(dst, xml_text)
     return {
         "ok": True,
+        "pagination": layout_report,
         "bytes_written": dst.stat().st_size,
         "warnings": list(dict.fromkeys(warnings)),
         "datasets": [d["name"] for d in datasets_spec],
@@ -1103,6 +1159,8 @@ def _extract_style_summary(st_el: ET.Element) -> dict[str, Any]:
     if fmt_el is not None and fmt_el.text:
         info["format"] = fmt_el.text.strip()
     font_el = st_el.find("FRFont")
+    if font_el is not None and font_el.get('size','').isdigit():
+        info['font_size_pt'] = int(font_el.get('size')) / units.FONT_SCALE
     if font_el is not None and font_el.attrib.get("style") == "1":
         info["bold"] = True
     return info
@@ -1171,6 +1229,8 @@ def inspect_grid(
             o_el = c_el.find("O")
             if o_el is None:
                 entry["kind"] = "empty"
+            elif o_el.get('t') == 'BiasTextPainter':
+                entry.update(kind='diagonal_header', diagonal_header=units.read_diagonal(o_el))
             elif o_el.get('t') == 'CC':
                 entry.update(kind='chart', bindings=charts.bindings(o_el))
             elif o_el.attrib.get("class") == "com.fr.base.Formula":
@@ -1215,6 +1275,15 @@ def inspect_grid(
                 raise ValueError("单次最多 10000 个有效单元格，请缩小行列窗口分页读取")
             cells_out.append(entry)
 
+    dimensions = {}
+    try:
+        used_cols,used_rows,_ = axes(grid)
+        dimensions = dict(col_widths=sizing(used_cols,True,c_start,min(c_end+1,c_start+256)),
+                          row_heights=sizing(used_rows,False,r_start,min(r_end+1,r_start+256)),
+                          dimensions_truncated=min(c_end+1,len(used_cols))>c_start+256 or
+                                               min(r_end+1,len(used_rows))>r_start+256)
+    except (ValueError,OverflowError):
+        dimensions = dict(dimensions_unavailable=True)
     return {
         "file": path.name,
         "sheet": rpt.get('name'),
@@ -1223,6 +1292,7 @@ def inspect_grid(
         "sheets": [x.get('name') for x in root.findall('Report')],
         "bounds": {"total_rows": max_r + 1, "total_cols": max_c + 1, "window": f"{col_start.upper()}{row_start}:{col_end.upper()}{row_end}"},
         "layout": {
+            **dimensions,
             "freeze": fcr_el.attrib.get("columnrow", "") if fcr_el is not None else "",
             "repeat_rows": f"{int(hr_el.attrib['F']) + 1}:{int(hr_el.attrib['T']) + 1}" if hr_el is not None and "F" in hr_el.attrib else "",
             "repeat_cols": f"{to_a1(int(hc_el.attrib['F']), 0)[:-1]}:{to_a1(int(hc_el.attrib['T']), 0)[:-1]}" if hc_el is not None and "F" in hc_el.attrib else "",
@@ -1274,9 +1344,11 @@ def _patch_style(cell, spec, reg):
             raise ValueError('样式索引越界')
         cell.set('s', str(idx))
         return
-    style = spec['style']
+    style = units.normalize_style(spec['style'])
     if not isinstance(style, dict):
         raise ValueError('style 应为对象')
+    if 'borders' in style:
+        raise InputIssue("编辑单边边框请使用 fr_set_cell_style 的 style.borders")
     if cell.get('s') is None:
         cell.set('s', str(reg.register(style)))
         return
@@ -1362,12 +1434,16 @@ def _set_cell(cells, spec, reg, datasets, root=None, column_warnings=None):
 
     # Keep these independent of the DSColumn merge. An expand- or style-only
     # edit must never reconstruct a data column or silently drop a parent.
-    if not {'text', 'formula', 'highlights', 'hyperlinks', 'widget',
+    if not {'text', 'formula', 'diagonal_header', 'highlights', 'hyperlinks', 'widget',
             'expand', 'left_parent', 'top_parent'}.intersection(spec):
         return
     fields = {k: v for k, v in spec.items() if k not in {'ds_col', 'mode', 'aggregation', 'style'}}
     fresh = parse_xml(_build_cell_xml(dict(fields, style_idx=0), reg))
-    if 'text' in spec or 'formula' in spec:
+    if 'text' in spec or 'formula' in spec or 'diagonal_header' in spec:
+        original = old.find('O')
+        if 'diagonal_header' in spec and original is not None and not (
+                (not original.attrib and not len(original)) or units.simple_diagonal(original)):
+            raise InputIssue('斜线表头只可写入空白、纯文字或普通斜线格，请先核实原单元格内容')
         formula = old.find("O[@class='com.fr.base.Formula']")
         if spec.get('formula') is not None and formula is not None:
             attrs = formula.findall('Attributes')
@@ -1389,22 +1465,70 @@ def _set_cell(cells, spec, reg, datasets, root=None, column_warnings=None):
                     expand.set(attr, fresh.find('Expand').get(attr))
 
 
+def _dimension_map(updates, column):
+    field = 'col_widths' if column else 'row_heights'
+    if isinstance(updates, list):
+        entries = enumerate(updates)
+    elif isinstance(updates, dict):
+        entries = updates.items()
+    else:
+        raise InputIssue(f'{field} 需为对象或数组')
+    result = {}
+    for key, value in entries:
+        if isinstance(updates, list):
+            pos = key
+        elif column:
+            pos = _col_letter_to_idx(str(key))
+        elif re.fullmatch(r'[0-9]{1,6}', str(key)):
+            pos = int(key)-1
+        else:
+            raise InputIssue('row_heights 键应为从 1 开始的行号')
+        if not 0 <= pos <= (18277 if column else 100000) or pos in result:
+            raise InputIssue(f'{field} 行列序号越界或重复')
+        result[pos] = units.length(value, 'ch' if column else 'px', field=field)
+    return result
+
+
 def _dimensions(report, tag, updates, insert=False):
     column = tag == 'ColumnWidth'
     node = child(report, tag)
     values = [int(v) for v in (node.text or '').split(',') if v.strip()]
     default = int(node.get('defaultValue', DEFAULT_COL_WIDTH_EMU if column else DEFAULT_ROW_HEIGHT_EMU))
-    for key, v in updates.items():
-        pos = _col_letter_to_idx(str(key)) if column else int(key) - 1
-        if pos < 0 or pos > 100000 or float(v) < 0:
-            raise ValueError('行列序号或尺寸无效')
-        size = round(float(v) * (EMU_PER_CHAR if column else EMU_PER_PT))
+    for pos, size in _dimension_map(updates, column).items():
         if insert and pos < len(values):
             values.insert(pos, size)
         else:
             values.extend([default] * (pos + 1 - len(values)))
             values[pos] = size
     node.text = XML.CDATA(','.join(map(str, values)))
+
+
+def check_layout_op(op, *, preflight=False):
+    """Only check fields independent of the source, leaving publication checks in place."""
+    kind = op.get('op')
+    if kind == 'set_dimensions':
+        if op.keys() - {'op','sheet','block','col_widths','row_heights'} or not (op.get('col_widths') or op.get('row_heights')):
+            raise InputIssue('set_dimensions 用 col_widths 或 row_heights，如 {"col_widths":{"A":"90px"}}')
+        if preflight:
+            for key in ('col_widths','row_heights'):
+                if key in op:
+                    _dimension_map(op[key],key=='col_widths')
+    elif kind == 'set_page_layout':
+        if not op.keys() & (units.PAPER_KEYS | {'freeze','repeat_rows','repeat_cols','auto_fit_paper'}):
+            raise InputIssue('set_page_layout 需传纸张、方向、边距、重复行列或冻结设置')
+        if preflight:
+            units.paper_config(op)
+            try:
+                _repeat_ranges(op)
+            except (TypeError,AttributeError,ValueError):
+                raise InputIssue('freeze 用 C3，repeat_rows 用 1:2，repeat_cols 用 A:B') from None
+    elif kind == 'set_cell' and preflight:
+        if 'style' in op:
+            units.normalize_style(op['style'])
+        if 'diagonal_header' in op:
+            if {'text','formula','ds_col','mode','aggregation'} & op.keys():
+                raise InputIssue('diagonal_header 不可同时设置文字、公式或数据列')
+            units.diagonal(op['diagonal_header'])
 
 
 def _repeat_ranges(op):
@@ -1432,7 +1556,8 @@ def _layout(report, op, grid=None):
     fit = op.get('auto_fit_paper', False)
     if type(fit) is not bool:
         raise ValueError('auto_fit_paper 必须是布尔值')
-    if op.get('freeze') or fit:
+    explicit = units.PAPER_KEYS.intersection(op)
+    if op.get('freeze') or fit or explicit:
         settings = child(child(report, 'ReportAttrSet'), 'ReportSettings')
     if op.get('freeze'):
         col, row = parse_a1(op['freeze'])
@@ -1445,6 +1570,13 @@ def _layout(report, op, grid=None):
         child(page, 'UPFCR').attrib.update({'COLUMN': str(col > 0).lower(), 'ROW': str(row > 0).lower()})
     for tag, (a, b) in _repeat_ranges(op).items():
         child(child(grid, 'ReportPageAttr'), tag).attrib.update({'F': str(a), 'T': str(b)})
+    old = settings.find('PaperSetting') if explicit else None
+    updated = units.paper_config(op, old)
+    if explicit:
+        if old is None:
+            settings.append(updated)
+        else:
+            settings.replace(old, updated)
     if fit:
         paper = child(child(settings, 'PaperSetting'), 'PaperSize')
         paper.attrib.update(_fitted_size(grid, paper))
@@ -1542,6 +1674,7 @@ def edit_cpt_grid(src: Path, dst: Path, operations: list[dict[str, Any]], *,
     for requested in deepcopy(operations):
         op = deepcopy(requested)
         kind = op['op']
+        check_layout_op(op)
         report = _sheet(root, op.get('sheet', sheet))
         if report is None:
             raise ValueError('缺少普通工作表')
@@ -1565,7 +1698,7 @@ def edit_cpt_grid(src: Path, dst: Path, operations: list[dict[str, Any]], *,
                               'rs': rs if kind == 'merge' else 1}, reg, datasets, root, column_warnings)
         elif kind == 'set_dimensions':
             for key, tag in [('col_widths', 'ColumnWidth'), ('row_heights', 'RowHeight')]:
-                if op.get(key):
+                if key in op:
                     _dimensions(grid, tag, op[key])
         elif kind == 'set_chart':
             blocked = _chart(root, cells, op, cfg, src, dst)
@@ -1617,7 +1750,9 @@ def edit_cpt_grid(src: Path, dst: Path, operations: list[dict[str, Any]], *,
         return {'ok': False, 'status': 'blocked', 'code': 'V001',
                 'changed_outside_request': [{'sheet': None, 'block': None, 'coord': None,
                                              'field': 'source_modified', 'before': 'initial', 'after': 'changed'}]}
+    layout_report = audit_pagination(candidate)
+    column_warnings.extend(i['detail'] for i in layout_report['issues'] if i['code'] != 'PG05')
     hygiene = _write_lf_utf8(dst, text)
-    return {'ok': True, 'applied_ops': applied, 'bytes_written': dst.stat().st_size,
+    return {'ok': True, 'applied_ops': applied, 'bytes_written': dst.stat().st_size, 'pagination': layout_report,
             'hygiene': hygiene, 'semantics': semantics,
             'warnings': list(dict.fromkeys(column_warnings))}

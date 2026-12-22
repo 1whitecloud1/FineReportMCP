@@ -3,9 +3,9 @@ setlocal enabledelayedexpansion
 chcp 65001 >nul
 cd /d "%~dp0"
 
-title FineReport MCP 1.0.0 一键启动与配置
+title FineReport MCP 1.1.0 一键启动与配置
 
-set "VENV_DIR=%CD%\.local\venv-1.0"
+set "VENV_DIR=%CD%\.local\venv-1.1"
 set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 set "REINSTALL=0"
 
@@ -24,7 +24,7 @@ if not exist "%VENV_PY%" (
         pause
         exit /b 1
     )
-    echo [1/3] 正在使用 !SYS_PY! 创建虚拟环境 .local\venv-1.0 ...
+    echo [1/3] 正在使用 !SYS_PY! 创建虚拟环境 .local\venv-1.1 ...
     "!SYS_PY!" -m venv "%VENV_DIR%"
     if errorlevel 1 (
         echo [错误] 创建虚拟环境失败。
@@ -35,7 +35,7 @@ if not exist "%VENV_PY%" (
 )
 
 if "!REINSTALL!"=="0" (
-    "%VENV_PY%" -c "from importlib.metadata import version; import finereport_mcp, fastmcp, tkinter; assert version('finereport-mcp') == finereport_mcp.__version__ == '1.0.0' and version('fastmcp') == '3.4.15'" >nul 2>&1
+    "%VENV_PY%" -c "from importlib.metadata import version; import finereport_mcp, fastmcp, tkinter; assert version('finereport-mcp') == finereport_mcp.__version__ == '1.1.0' and version('fastmcp') == '3.4.15'" >nul 2>&1
     if errorlevel 1 set "REINSTALL=1"
 )
 

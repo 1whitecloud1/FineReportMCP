@@ -26,10 +26,6 @@ public class CheckNativeParamReturns {
 
     public static void main(String[] args) throws Exception {
         CheckNativeStructure.initialize();
-        com.fr.stable.bridge.StableFactory.registerXMLDescription(
-              com.fr.page.PaperSettingProvider.XML_TAG, new com.fr.page.stable.PaperSetting());
-        com.fr.stable.bridge.StableFactory.registerMarkedClass(
-              com.fr.page.PaperSettingProvider.XML_TAG, com.fr.page.stable.PaperSetting.class);
         if (java.nio.file.Files.exists(java.nio.file.Paths.get("scores.cpt")) &&
                 !java.nio.file.Files.exists(java.nio.file.Paths.get("panel-only.flag"))) {
             WorkBook original = CheckNativeStructure.read("scores.cpt", new WorkBook());

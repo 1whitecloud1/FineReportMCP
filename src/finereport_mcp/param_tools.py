@@ -12,6 +12,7 @@ from . import param_refs as refs
 from .cell_io import attrs, boolean, child, keys, named, number, put, text
 from .cpt_changes import Conflict, WorkbookEdit, save, source
 from .gates import run_js_gate
+from .linkage_events import edit_actions
 from .storage import unique
 from .xml_engine import _extract_sql_params
 
@@ -23,6 +24,8 @@ def _edit(viewlet,output,dry,expected,action,change,allowed=(PANEL,)):
     def prepare(original,cfg,src,dst,warnings):
         candidate=deepcopy(original)
         details,deps=change(candidate,cfg)
+        if details.get('reused_resets'):
+            warnings.append('已复用现有清空事件，未为相同的上下级重复添加事件')
         changes=[{'action':action,**details}]
         return WorkbookEdit(candidate,frozenset(allowed),changes,tuple(deps)),dict(parameter_panel=True)
     return save(viewlet,output,dry,expected,'V001',prepare)
@@ -235,18 +238,24 @@ def fr_set_param_linkage(viewlet: str,levels: list[dict[str,Any]],output_viewlet
                 default=values[0] if values else None
             summary.append(m.sync(root,name,default,widget_type,opts=options,
                                   preserve_default='default' not in level and bool(existing),linkage=True))
+        reused = []
         for i,name in enumerate(names[:-1]):
             w=m.find(m.layout(root),name)
+            clears, commits = edit_actions(w)
+            targets = names[i+1:]
+            if any(clears[n] > 1 for n in targets) or len(commits) > 1:
+                raise Conflict('V001','已有重复清空或提交事件，请先核对参数事件',parameter=name)
+            reused.extend(dict(parent=name,child=n) for n in targets if clears[n])
+            missing = [n for n in targets if not clears[n]]
+            if not missing:
+                continue
+            if commits:
+                raise Conflict('V001','上级已有自动提交事件，需先在提交前清空下级，避免提交旧值',parameter=name,children=missing)
             js='// 事件类型：stopedit | 位置：'+name+'（cpt）\n'+'\n'.join(
                 'var level%d = _g().getParameterContainer().getWidgetByName("%s");\n'
-                'if (level%d) { level%d.setValue(""); }'%(j,n,j,j) for j,n in enumerate(names[i+1:]))
-            old=[x for x in w.findall('Listener') if x.get('event')=='stopedit']
-            # fr_build_cpt emits this equivalent, deterministic clearing handler.
-            from .grid_engine import _clear_dependents
-            if len(old)==1 and text(old[0],'JavaScript/Content') in (js,_clear_dependents(name,names[i+1:])):
-                continue
+                'if (level%d) { level%d.setValue(""); }'%(j,n,j,j) for j,n in enumerate(missing))
             _event(w,'stopedit','add',js)
-        return dict(levels=summary,order=names),[]
+        return dict(levels=summary,order=names,reused_resets=reused),[]
     return _edit(viewlet,output_viewlet,dry_run,expected_source_sha256,'linkage',modify,(PANEL,DATA))
 
 

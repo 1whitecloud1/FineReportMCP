@@ -317,21 +317,70 @@ _SELECT_ITEM = re.compile(
     rf"(?:\s+AS\s+(?P<alias>{_IDENT}))?", re.I)
 
 
+def _projection_items(body):
+    """Split top-level fields only. Fail closed on unbalanced or unfamiliar quoting."""
+    start = depth = 0
+    for token in re.finditer(r"""'(?:''|[^'])*'|"[^"]*"|`[^`]*`|\[[^\]]*\]|[(),'"`\[\]\\]""",body):
+        value = token[0]
+        if value == '(':
+            depth += 1
+        elif value == ')':
+            depth -= 1
+            if depth<0:
+                raise ValueError
+        elif value == ',':
+            if not depth:
+                yield body[start:token.start()].strip()
+                start = token.end()
+        elif len(value)==1 or '\\' in value:
+            raise ValueError
+    if depth:
+        raise ValueError
+    yield body[start:].strip()
+
+
+def _literal_condition(match):
+    # Imported lazily because the binder also consumes column metadata.
+    from .param_scenarios import _OPTIONAL, _FILTER
+    opt = _OPTIONAL.fullmatch(match[1].strip())
+    if opt and opt[1]==opt[4] and _FILTER.fullmatch(opt[3]+'?'+(opt[5] or '')):
+        return ' AND 1=1 '
+    return match[0]
+
+
 def _select_columns(sql: str) -> tuple[str, ...] | None:
+    from .validators.native_sql import without_case_notes
+    sql = without_case_notes(sql)
     match = re.match(r"\s*SELECT\s+(?:DISTINCT\s+)?(.+?)\s+FROM\s+\S", sql, re.I | re.S)
     if not match:
         return None
     # A scalar placeholder in a quoted predicate does not define a field.
     # Structural parameters, comments and compound queries remain unproven.
     remainder = re.sub(r"'\$\{[^\W\d]\w*\}'", "''", sql[match.end() - 1:])
+    if '${' in remainder and len(remainder)<=32000:
+        remainder = re.sub(r'\$\{([^{}]+)\}',_literal_condition,remainder)
     if re.search(r"(--|/\*|\*/|;|\$\{|\b(?:select|union|intersect|except)\b)", match[1] + " " + remainder, re.I):
         return None
     fields = []
-    for part in match[1].split(","):
-        item = _SELECT_ITEM.fullmatch(part.strip())
-        if not item or (item["aggregate"] and not item["alias"]):
-            return None
-        name = item["alias"] or re.search(rf"({_IDENT})$", item["plain"])[1]
+    try:
+        parts = list(_projection_items(match[1]))
+    except ValueError:
+        return None
+    for part in parts:
+        item = _SELECT_ITEM.fullmatch(part)
+        if item and not (item["aggregate"] and not item["alias"]):
+            name = item["alias"] or re.search(rf"({_IDENT})$", item["plain"])[1]
+        else:
+            # A computed scalar with a literal alias still exposes one known
+            # column. Do not infer names for arbitrary expressions or stars.
+            aliased = re.fullmatch(rf"(.+?)\s+AS\s+({_IDENT})",part,re.I|re.S)
+            if not aliased:
+                return None
+            expr,name = aliased.groups()
+            if not (re.fullmatch(r'(?is)ROUND\s*\(.+\)(?:\s*/\s*\d+(?:\.\d+)?)?',expr)
+                    or re.fullmatch(rf'(?is)CASE\s+(?:{_FIELD}\s+)?WHEN\s+.+\s+END',expr)
+                    or re.fullmatch(rf"{_FIELD}\s*\|\|\s*'[^']*'\s*\|\|\s*{_FIELD}",expr)):
+                return None
         fields.append(name[1:-1] if name[0] in '"`[' else name)
     return tuple(fields)
 

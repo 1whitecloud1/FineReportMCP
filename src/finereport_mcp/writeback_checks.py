@@ -273,6 +273,10 @@ def review(root,catalog=None,relations=None,overrides=None):
         summary.append(dict(sheet=record['sheet'],index=i,configured=record['configured'],passed=not errors,
                             issues=errors,writeback_gates=checks))
     ui=controls(root)
+    if ui['page_checks']['conflicting_shortcuts']:
+        warnings.append('多个填报按钮声明了相同快捷键，请核对作用范围')
+    if ui['page_checks']['unverified_row_targets']:
+        warnings.append('增删行按钮未找到明确的纵向扩展目标，请核对 FixCell')
     if any(b['fail_verify_submit'] for b in ui['buttons']):
         issues.append('提交按钮允许校验失败后继续提交')
     if not ui['buttons'] and any(s['submitters'] for s in meta):

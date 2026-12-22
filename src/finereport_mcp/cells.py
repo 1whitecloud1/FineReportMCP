@@ -12,6 +12,7 @@ from .cell_widgets import build_dictionary, describe_widget, describe_dictionary
 from .cell_rules import describe_rules
 from .dataset_io import _formula
 from .data_columns import column_summary
+from .grid_units import FONT_SCALE, normalize_style, read_diagonal
 
 GUI = {'preview_content': 'previewContent', 'print_content': 'printContent', 'print_zero': 'printZeroValue',
        'preview_background': 'previewBackground', 'print_background': 'printBackground',
@@ -70,12 +71,14 @@ def fr_set_cell_properties(viewlet: str, coord: str, properties: dict[str, Any],
                            block: int = 0, output_viewlet: str | None = None) -> dict:
     """另存 CPT。properties 可设 expand(none/vertical/horizontal)、left_parent/top_parent(坐标/default/none)、
     horizontal_stretch/vertical_stretch、multiple、adjust(default/none/height/width)、tooltip、preview_content、
-    print_content、print_zero、preview_background、print_background、hide_overflow、page_before/page_after。"""
+    print_content、print_zero、preview_background、print_background、hide_overflow、行分页 page_before/page_after、
+    列分页 page_before_column/page_after_column。"""
     doc = CPT(viewlet, sheet, block)
     c = doc.cell(coord, True)
     p = properties
     flags = {'horizontal_stretch': 1, 'vertical_stretch': 2}
-    pages = {'page_before': 'pageBeforeRow', 'page_after': 'pageAfterRow'}
+    pages = {'page_before': 'pageBeforeRow', 'page_after': 'pageAfterRow',
+             'page_before_column':'pageBeforeColumn','page_after_column':'pageAfterColumn'}
     keys(p, {*flags, *pages, *GUI, 'expand', 'multiple', 'left_parent', 'top_parent', 'adjust', 'tooltip'})
     exp = child(c, 'Expand')
     if 'expand' in p:
@@ -120,6 +123,8 @@ def fr_set_cell_properties(viewlet: str, coord: str, properties: dict[str, Any],
 
 def _style_info(s):
     font = attrs(s, 'FRFont')
+    if font.get('size', '').isdigit():
+        font['font_size_pt'] = int(font['size']) / FONT_SCALE
     mask = int(font.get('style', 0))
     return dict(attributes=dict(s.attrib), font=font, bold=bool(mask & 1), italic=bool(mask & 2),
                 fg=attrs(s, 'FRFont/foreground/FineColor').get('color', font.get('foreground')),
@@ -129,6 +134,7 @@ def _style_info(s):
 
 
 def patch_style(doc, c, spec):
+    spec = normalize_style(spec)
     allowed = {'font', 'size', 'align', 'valign', 'bold', 'italic', 'underline', 'fg', 'bg', 'border',
                'border_color', 'format', 'borders', 'date_format'}
     keys(spec, allowed, '样式')
@@ -181,7 +187,7 @@ def patch_style(doc, c, spec):
 
 def fr_set_cell_style(viewlet: str, coord: str, style: dict[str, Any], sheet: str | None = None,
                       block: int = 0, output_viewlet: str | None = None) -> dict:
-    """另存 CPT 单元格样式。支持 font,size(六分之一磅),bold,italic,underline,align,valign,fg,bg,format,date_format,
+    """另存 CPT 单元格样式。支持 font,font_size_pt(磅) 或 size(原生整数每磅 8 单位，或 "15pt"),bold,italic,underline,align,valign,fg,bg,format,date_format,
     border,border_color,borders。如 {"bold":true,"borders":{"bottom":{"style":1,"color":"#336699"}}}。"""
     doc = CPT(viewlet, sheet, block)
     c = doc.cell(coord, True)
@@ -292,6 +298,8 @@ def fr_inspect_cell_properties(viewlet: str, coord: str, sheet: str | None = Non
             content['mode'] = data_column['mode']
         elif value.get('class') == 'com.fr.base.Formula':
             content['formula'] = text(value,'Attributes')
+        elif value.get('t') == 'BiasTextPainter':
+            content['diagonal_header'] = read_diagonal(value)
         elif value.get('t') not in ('Image','CC','XMLable'):
             content['text'] = text(c, 'O')[:4096]
     return dict(viewlet=doc.rel, sheet=doc.sheet, block=block, coord=coord_of(c), cell=dict(c.attrib), content=content,

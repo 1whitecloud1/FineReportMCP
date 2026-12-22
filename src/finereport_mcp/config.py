@@ -16,7 +16,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def get_app_root() -> Path:
-    """返回应用根目录：冻结 .exe 模式返回可执行文件所在目录，否则返回源码仓库根目录。"""
+    """Managed installs store user data outside the immutable package."""
+    if home := os.environ.get("FR_MCP_HOME"):
+        return Path(home).expanduser().resolve()
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return PROJECT_ROOT
@@ -27,7 +29,7 @@ def default_env_path() -> Path:
     env_override = os.environ.get("FR_MCP_ENV_FILE", "").strip()
     if env_override:
         return Path(env_override).expanduser()
-    return get_app_root() / ".env"
+    return get_app_root() / ("config/.env" if os.environ.get("FR_MCP_HOME") else ".env")
 
 
 def _parse_env_file(env_path: Path) -> dict[str, str]:
@@ -67,6 +69,7 @@ class Settings:
     online_manifest_sha256: str = ""
     online_token: str = field(default="",repr=False)
     export_token: str = field(default="",repr=False)
+    docs_dir: Path | None = None
 
     @classmethod
     def load(cls, env_file: Path | None = None) -> "Settings":
@@ -110,6 +113,7 @@ class Settings:
             raise ValueError("FR_RELEASE_VERSION 应为 11.x.y")
         return cls(
             release_version=version,
+            docs_dir=Path(get("FR_DOCS_DIR")) if get("FR_DOCS_DIR") else None,
             excel_dir=Path(get("FR_EXCEL_DIR")) if get("FR_EXCEL_DIR") else get_app_root() / "imports",
             native_trusted_sha256=tuple(x.strip().lower() for x in get("FR_NATIVE_TRUSTED_SHA256").split(",") if x.strip()),
             export_dir=Path(get("FR_EXPORT_DIR")) if get("FR_EXPORT_DIR") else None,

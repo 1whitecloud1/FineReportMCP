@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .config import Settings, _parse_env_file, get_app_root, read_finedb_datasources
+from .config import Settings, _parse_env_file, default_env_path, read_finedb_datasources
 from .preview_client import check_service_alive
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -254,7 +254,7 @@ def run_doctor(env_file: Path | None = None) -> dict[str, Any]:
     import importlib.util
 
     return {
-        "env_file": str((env_file or (get_app_root() / ".env")).resolve()),
+        "env_file": str((env_file or default_env_path()).resolve()),
         "fr_home": str(cfg.fr_home) if cfg.fr_home else "",
         "fr_home_exists": bool(cfg.fr_home and cfg.fr_home.is_dir()),
         "reportlets_dir": str(cfg.reportlets_dir) if cfg.reportlets_dir else "",
@@ -332,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--doctor", action="store_true", help="仅执行环境体检，不修改任何文件")
     args = parser.parse_args(argv)
 
-    env_path = Path(args.env_file).expanduser() if args.env_file else (get_app_root() / ".env")
+    env_path = Path(args.env_file).expanduser() if args.env_file else default_env_path()
     if args.doctor:
         rep = run_doctor(env_path if env_path.is_file() else None)
         _print_doctor(rep)

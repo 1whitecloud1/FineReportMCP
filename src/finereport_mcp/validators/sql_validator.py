@@ -1,8 +1,11 @@
-"""内置 FineReport SQL 静态门禁校验（S01-S13，支持 dataset / writeback / proc）。"""
+"""内置 FineReport SQL 静态检查，支持 dataset / writeback / proc。"""
 from __future__ import annotations
 
+from collections import Counter
 import re
 from typing import Any
+
+from .native_sql import case_review, missing_reason
 
 FORMULA_KEYWORDS = {
     "len", "if", "and", "or", "null", "true", "false",
@@ -22,6 +25,37 @@ def strip_comments(sql: str) -> str:
 
 def strip_strings(sql: str) -> str:
     return re.sub(r"'(?:''|[^'])*'", "''", sql)
+
+
+_PIVOT_COLUMN = re.compile(
+    r"\b(max|min|sum|avg)\s*\(\s*case\s+when\s+([\w.]+)\s*=\s*(?:n?''|\d+)"
+    r"\s+then\s+([^\W\d][\w.]*)\s+(?:else\s+(?:0|null)\s+)?end\s*\)"
+)
+
+
+def simple_sql_issue(sql: str) -> str | None:
+    """Recognize display/filter workarounds in new inputs and existing report queries."""
+    # FineReport expressions may themselves contain SQL quotes, e.g. replace(...,"'","''").
+    code = re.sub(r"'?\$\{[^}]*\}'?", "?", sql)
+    code = strip_strings(strip_comments(code)).lower()
+    # Equivalent quoted fields and the simple CASE dimension WHEN literal form.
+    code = re.sub(r'(?:"(\w+)"|\[(\w+)\]|\x60(\w+)\x60)', lambda m: next(x for x in m.groups() if x), code)
+    code = re.sub(r'\bcase\s+([\w.]+)\s+when\s+', r'case when \1 = ', code)
+    hints = []
+    if re.search(r"\bgroup\s+by\b", code):
+        # Require the same aggregate, dimension and measure. Independent KPIs are fine.
+        columns = Counter(_PIVOT_COLUMN.findall(code))
+        if any(n >= 3 for n in columns.values()):
+            hints.append("禁止用重复 CASE WHEN 写死交叉表列。用 fr_set_data_column 设置行维度纵向分组、列维度横向扩展，交叉格指定左父格和上父格，按原聚合方式汇总。")
+    # Do not combine casts, parameters and text searches from unrelated predicates.
+    where = re.split(r"\bwhere\b", code, maxsplit=1)
+    if len(where) == 2 and "?" in where[1]:
+        for condition in re.split(r"\b(?:and|or|where|having|order by|group by)\b", where[1]):
+            if ("?" in condition and re.search(r"\b(?:locate|instr|charindex|find_in_set)\s*\(", condition)
+                    and re.search(r"\bcast\s*\(\s*cast\s*\(", condition)):
+                hints.append("禁止用嵌套 CAST 和字符串查找实现多选。用联动字典限定选值，按参数类型安全绑定 IN 列表。")
+                break
+    return "".join(hints).rstrip("。") or None
 
 
 def extract_sql_params(no_comment: str) -> tuple[list[str], bool]:
@@ -97,7 +131,9 @@ def validate_sql(
     found, has_dynamic = extract_sql_params(no_comment)
     if mode == "writeback" and "?" in code and "${" not in code and params and len(params) == code.count("?"):
         found = list(params)
-    if params is None:
+    if params is None and not found and not has_dynamic and "${" not in no_comment and "?" not in code:
+        add("S03", "PASS", "无参数", "未发现需要声明的参数")
+    elif params is None:
         add("S03", "WARN", "未提供参数清单", f"发现参数 {found or '无'}；声明 params 后可核对三处一致")
     else:
         missing = [p for p in params if p not in found]
@@ -219,6 +255,18 @@ def validate_sql(
         from .writeback_sql import validate_bound_dml
         reason = validate_bound_dml(raw, params)
         add("S13", "FAIL" if reason else "PASS", "写回语法与参数约束", reason or "结构化单条参数化 DML")
+
+    if mode == "dataset":
+        issue = simple_sql_issue(raw)
+        add("S14", "WARN" if issue else "PASS", "SQL 简洁性", issue or "未发现支持识别的展示或多选拼接问题")
+        cases = case_review(raw)
+        for item in cases[:20]:
+            if not item['reason_provided']:
+                add("S16", "WARN", "帆软原生功能优先", missing_reason(item))
+            else:
+                add("S16", "PASS", "已标注 CASE 保留理由", item['advice'])
+        if len(cases)>20:
+            add("S16", "WARN", "CASE 数量较多", "仅展示前 20 项，请用 fr_validate_sql_simplicity 逐项核对")
 
     fail_c = sum(1 for c in checks if c["level"] == "FAIL")
     warn_c = sum(1 for c in checks if c["level"] == "WARN")

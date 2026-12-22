@@ -38,3 +38,6 @@ exports/
 *.xlsx
 *.xls
 *_SAMPLES_*.json
+knowledge/
+audits/
+exercises/

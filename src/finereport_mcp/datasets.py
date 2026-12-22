@@ -12,6 +12,7 @@ from .config import Settings
 from .dataset_io import Template, checked_name, server_datasets, sources
 from .db_probe import assert_readonly, dry_run_sql, _connect_sqlite_ro
 from .gates import run_sql_gate
+from .sql_layout import format_dataset_sql
 from .storage import child
 from .tabular import (SHORT, MAX_CELLS, column_spec, edit_rows, excel_path, fields, preview_keys,
                       read_excel, read_rows, typed, validate_names, write_rows, infer_columns)
@@ -105,6 +106,8 @@ def _parameters(td, specs, procedure=False):
 def _query(td, spec, cfg, creating):
     procedure = kind(td) == 'procedure'
     sql = spec.get('sql', _text(td, 'Query')).strip()
+    if not procedure and 'sql' in spec:
+        sql = format_dataset_sql(sql)
     if not sql:
         raise ValueError('缺少 sql')
     if procedure:

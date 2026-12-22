@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from lxml import etree as XML
 
 from .cell_io import CPT, attrs, boolean, child, color, coord_of, drop, keys, named, number, pixels, position, put, text
+from .grid_units import normalize_style
 from .config import resolve_viewlet_path
 from .gates import run_js_gate
 from .grid_engine import OP_CODE_MAP, _build_highlights_xml, _build_hyperlinks_xml
@@ -122,7 +123,7 @@ def _condition(spec, depth=0):
 
 def _highlight(doc, name, spec):
     keys(spec, {'when','actions'}, '条件属性')
-    actions = spec.get('actions')
+    actions = normalize_style(spec.get('actions'))
     keys(actions, {'fg', 'bg', 'font', 'size', 'bold', 'italic', 'row_height', 'column_width',
                    'hide_row', 'hide_column', 'border', 'border_color'}, '条件动作')
     n = XML.Element('Highlight', {'class':PREFIX + 'DefaultHighlight'})
@@ -276,6 +277,6 @@ def fr_manage_hyperlinks(viewlet: str, coord: str, operations: list[dict[str, An
 def fr_manage_cell_conditions(viewlet: str, coord: str, operations: list[dict[str, Any]], sheet: str | None = None,
                               block: int = 0, output_viewlet: str | None = None) -> dict:
     """条件属性操作 add/update(name,完整spec)、copy/rename(name,new_name)、delete(name)、move(name,position从1)、clear。
-    spec={when:{op:'<',value:0},actions:{fg:'#FF0000'}}。when 可用 formula、all/any 数组。actions 可设置 fg/bg/font/size/bold/italic、
+    spec={when:{op:'<',value:0},actions:{fg:'#FF0000'}}。when 可用 formula、all/any 数组。actions 可设置 fg/bg/font/font_size_pt/size/bold/italic、
     hide_row/hide_column、row_height/column_width(像素)、border(线型编号)/border_color。"""
     return _manage(CPT(viewlet, sheet, block), coord, operations, output_viewlet, False)

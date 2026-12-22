@@ -248,9 +248,17 @@ def _expected_chart(fields, op, settings, datasets):
 def _expected(fields, op, styles):
     """Compile declared paths, never grant a whole-cell wildcard."""
     from . import grid_engine as grid
+    from .grid_units import diagonal, normalize_style, simple_diagonal
 
     if any(name in op for name in ("mode", "aggregation", "ds_col")):
         _change_column(fields, op)
+    if "diagonal_header" in op or "text" in op:
+        if fields["value_kind"] == "BiasTextPainter" and simple_diagonal(parse_xml(fields["other_o"])):
+            fields.pop("other_o")
+            fields.update(value_kind="empty")
+        if "diagonal_header" in op and fields["value_kind"] in ("empty", "text"):
+            fields.pop("text", None)
+            fields.update(value_kind="BiasTextPainter", other_o=canonical_xml(diagonal(op["diagonal_header"])))
     if "formula" in op or "text" in op:
         if fields["value_kind"] in {"empty", "text"} or (fields["value_kind"] == "formula" and "formula" in op):
             extensions = fields.get("formula_extensions")
@@ -274,7 +282,7 @@ def _expected(fields, op, styles):
                 del fields[key]
         fields.update(_style_signature(styles, op["style_idx"]))
     if "style" in op:
-        spec = op["style"]
+        spec = normalize_style(op["style"])
         requested = _style_fields(parse_xml(grid._style_xml(spec)[1]))
         for key in spec.keys() - {"border", "border_color"}:
             fields["style:" + key] = requested["style:" + key]
@@ -348,9 +356,10 @@ def _index(root):
 def _project_layout(report, area, op):
     """Project requested attributes, never run the mutating layout writer as its own oracle."""
     from .grid_engine import _repeat_ranges, _fitted_size
+    from .grid_units import PAPER_KEYS, paper_config
     fit = op.get('auto_fit_paper') is True
     freeze = op.get('freeze')
-    if freeze or fit:
+    if freeze or fit or PAPER_KEYS.intersection(op):
         settings = child(child(report, 'ReportAttrSet'), 'ReportSettings')
     if freeze:
         col, row = parse_a1(freeze)
@@ -364,6 +373,17 @@ def _project_layout(report, area, op):
         bounds = child(child(area, 'ReportPageAttr'), tag)
         bounds.set('F', str(first))
         bounds.set('T', str(last))
+    if PAPER_KEYS.intersection(op):
+        paper = child(settings, 'PaperSetting')
+        expected = paper_config(op, paper)
+        if 'orientation' in op:
+            paper.set('orientation', expected.get('orientation'))
+        if {'paper','paper_width','paper_height'}.intersection(op):
+            size = child(paper, 'PaperSize')
+            for dim in ('width','height'):
+                size.set(dim, expected.find('PaperSize').get(dim))
+        for key in op.get('margins_mm', {}):
+            child(paper, 'Margin').set(key, expected.find('Margin').get(key))
     if fit:
         size = child(child(settings, 'PaperSetting'), 'PaperSize')
         size.attrib.update(_fitted_size(area, size))

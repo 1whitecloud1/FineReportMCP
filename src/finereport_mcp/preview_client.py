@@ -169,8 +169,10 @@ def _diagnose_error_page(text: str, rel_viewlet: str, cfg: Settings) -> dict[str
     }
 
 
-def _analyze_csv_preview(text: str) -> dict[str, Any]:
+def _analyze_csv_preview(text: str, csv_check=None) -> dict[str, Any]:
     rows = list(csv.reader(io.StringIO(text)))
+    if csv_check is not None:
+        csv_check(rows)
     row_count = len(rows)
     col_count = max((len(r) for r in rows), default=0)
     non_empty_rows = sum(1 for r in rows if any(c.strip() for c in r))
@@ -303,6 +305,7 @@ def preview_check(
     timeout_sec: int = 15,
     cookie: str | None = None,
     settings: Settings | None = None,
+    csv_check=None,
 ) -> dict[str, Any]:
     """校验决策平台预览/导出结果；支持 cookie、自动 /login 鉴权重试与 11300001 诊断。"""
     cfg = settings or Settings.load()
@@ -393,7 +396,7 @@ def preview_check(
                 result["json_parse_error"] = True
             result["body_preview"] = "[redacted]"
     elif fmt == "csv" and ok:
-        csv_sum = _analyze_csv_preview(text)
+        csv_sum = _analyze_csv_preview(text, csv_check)
         result["csv_summary"] = csv_sum
         result["has_formula_errors"] = bool(csv_sum["error_cells"])
         if csv_sum["error_cells"]:

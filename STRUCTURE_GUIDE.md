@@ -72,5 +72,5 @@
 ]
 ```
 
-预期 Data 的 A1、A2 匹配 East，原 B1 移至 C1，Summary 不变。图表与写回沿用[图表指南](CHARTS_GUIDE.md)和[填报指南](WRITEBACK_GUIDE.md)。验证分母见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+预期 Data 的 A1、A2 匹配 East，原 B1 移至 C1，Summary 不变。图表与写回沿用[图表指南](CHARTS_GUIDE.md)和[填报指南](WRITEBACK_GUIDE.md)。验证分母见[验收记录](STRUCTURE_0.14.0.md)。
 

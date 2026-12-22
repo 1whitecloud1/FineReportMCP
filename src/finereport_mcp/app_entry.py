@@ -31,6 +31,9 @@ def _hide_own_console_if_double_clicked() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and (not args[0].startswith("-") or args[0] in ("-h", "--help", "--version")):
+        from finereport_mcp.cli import main as manage
+        return manage(args)
 
     # 1) STDIO MCP Server 模式：严格保持 stdin/stdout 纯净，不导入 tkinter
     if "--serve" in args:

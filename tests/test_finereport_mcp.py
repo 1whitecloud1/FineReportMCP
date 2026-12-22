@@ -402,11 +402,19 @@ class FineReportMcpUnitTests(unittest.TestCase, _SandboxEnvMixin):
     def test_07_fastmcp_server_registration(self) -> None:
         tools = asyncio.run(mcp.list_tools())
         resources = asyncio.run(mcp.list_resources())
-        self.assertEqual(len(tools), 155)
+        self.assertEqual(len(tools), 179)
         self.assertEqual(len(resources), 5)
         self.assertEqual(
             {t.name for t in tools},
             {
+                "fr_tool_help", "fr_schema_columns", "fr_db_distinct",
+                "fr_convert_units", "fr_check_pagination", "fr_compare_layout", "fr_check_crosstab",
+                "fr_check_param_expressions", "fr_check_dictionary_quality", "fr_audit_precision",
+                "fr_reconcile_reports", "fr_set_production_pagination", "fr_set_writeback_page",
+                "fr_validate_grid_logic", "fr_validate_requirements", "fr_preview_verify",
+                "fr_validate_param_linkage", "fr_test_param_scenarios", "fr_validate_sql_simplicity",
+                "fr_search_docs", "fr_read_doc", "fr_list_doc_categories",
+                "fr_search_functions", "fr_update_docs",
                 "fr_list_platform_folders",
                 "fr_get_template_mount",
                 "fr_list_permissions",

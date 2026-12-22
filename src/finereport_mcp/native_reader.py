@@ -9,7 +9,7 @@ import sys
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .config import get_app_root
+from .config import PROJECT_ROOT
 from .fvs import Board
 
 
@@ -22,8 +22,8 @@ def check(cfg,raw,ext):
     module=Path(__file__).resolve()
     if getattr(sys,"frozen",False):
         scripts=module.with_name("native")
-    elif module.parent.parent.name=="src" and module.parent.parent.parent==get_app_root():
-        scripts=get_app_root()/"scripts"
+    elif module.parent.parent.name=="src" and module.parent.parent.parent==PROJECT_ROOT:
+        scripts=PROJECT_ROOT/"scripts"
     else:
         scripts=Path(sys.prefix)/"share/finereport_mcp/native"
     javac=shutil.which("javac")

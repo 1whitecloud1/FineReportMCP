@@ -1,10 +1,14 @@
-# FineReport MCP v1.0.0 本机快速使用指南
+# FineReport MCP v1.1.0 本机快速使用指南
 
 本机原有 Codex 注册名为 `finereport`。日常工作直接用自然语言描述需求即可。搜索、解析、试算和生成模板均可在后台完成，不需要操作设计器窗口。
 
 ## 本版入口与故障定位
 
-优先使用本地成品 `dist/v1-0-0-hf1-standalone/FineReport-MCP.exe --serve` 或单独安装的 1.0.0 wheel。参见[安装与回退](RELEASE_1.0.0.md)与[兼容矩阵](COMPATIBILITY_1.0.0.md)。现有注册和旧虚拟环境不自动更改。检查客户端是否连接本版，应看到 155 个工具、5 个资源。`--doctor` 检查环境，不能替代实际 stdio 调用或登录。
+工具名或参数不确定时，请先要求 DSH 或 Codex 使用 `fr_tool_help` 核对。查阅[工具使用与纠错指南](TOOL_GUIDE.md)了解本地库和 DBX 的区别、CPT 构建参数及 V001 的处理方式。
+
+本机源码入口 `run_mcp.py` 已接入[官方教程知识库](DOCS_GUIDE.md)。从此入口启动的客户端应看到 179 个工具、5 个资源。首次接入请重新连接 MCP。可用 `fr_list_doc_categories` 查看本地篇数。下列原始发行包保留其发布时的工具清单。
+
+1.1.0 优先使用固定入口 `%USERPROFILE%\.finereport-mcp\bin\finereport-mcp.exe serve`。见[部署与回退](docs/DEPLOYMENT.md)。可用 `version` 核对版本及构建标识，用 `status` 核对客户端注册与教程索引。旧 1.0.0 包中的 155 个工具属于历史版本。
 
 如果只在本地处理副本，显式指定 `FR_BASE_URL=offline://not-authorized`。需要预览时，另在本机受保护配置中核对授权地址和账号，不要把凭据发到对话里。登录页、错误页、无授权、空内容或仅收到网页外壳均不能视作渲染验收通过。没有授权不会自动尝试其他账号。
 
@@ -17,7 +21,7 @@
 - “按订单号核对两份已导出的数据，把少行、多行、金额合计和按区域的分组合计分别列出。截图不能替代核数。”
 - “先检查在线接口是否已配置。没有授权就停止在线查询，不要拿本地表代替。”
 
-[调用示例和配置](DELIVERY_GUIDE.md) · [兼容矩阵](COMPATIBILITY_1.0.0.md)。交付文件必须另配非模板目录；没有在线清单不影响本地功能。
+[调用示例和配置](DELIVERY_GUIDE.md) · [测试结论](DELIVERY_0.18.0.md)。交付文件必须另配非模板目录；没有在线清单不影响本地功能。
 
 ## 第一次使用
 
@@ -41,15 +45,15 @@
 - **工作表**：“在明细表第 2 列前插入两列，核对汇总页跨表公式、合并范围、父格和排序。出现不明引用就停止，不要替换为常量。”
 - **FVS**：“复制‘总览’成‘区域对照’，只修改副本标题和图表位置。核对两页组件 ID、图表和表格资源是否独立，原页内容不变。”
 
-[参数与工作表指南](STRUCTURE_GUIDE.md) · [大屏组件指南](FVS_GUIDE.md) · [兼容矩阵](COMPATIBILITY_1.0.0.md)
+[参数与工作表指南](STRUCTURE_GUIDE.md) · [大屏组件指南](FVS_GUIDE.md) · [测试、样本分母和未验证项](STRUCTURE_0.14.0.md)
 
 ## 确认使用源码入口
 
-源码入口 `D:\FineReportMCP\run_mcp.py`。如现有客户端仍显示旧工具，重启该源码入口并重新连接；核对 `fr_env_status` 返回 `mcp_version=1.0.0`、工具 155 个、资源 5 个。旧 EXE 不包含这些功能。请在新环境安装本项目，再使用该环境的 Python 启动；不要把 stdio 窗口等待输入当成故障。
+源码入口 `D:\FineReportMCP\run_mcp.py`。如现有客户端仍显示旧工具，重新连接并核对 `fr_env_status` 返回 `mcp_version=1.1.0`、工具 179 个、资源 5 个。旧 EXE 不包含这些新功能。请使用已安装依赖的 Python 启动。stdio 窗口等待输入属于正常状态。
 
 - **图表**：先用 `fr_inspect_chart` 指定表和坐标。需要原生图表时用 `fr_create_chart` 或 `fr_edit_chart`，不要把图表 XML 当输入。见[图表指南](CHARTS_GUIDE.md)。
 - **填报**：先用 `fr_inspect_writeback` 分表读取，准备离线字段和键声明，再用 `fr_set_writeback` 预检。写回只生成配置，不连接业务库执行提交。检查 `fr_validate_template` 的 `writeback` 和 `fr_validate_writeback` 的每表结果。见[填报指南](WRITEBACK_GUIDE.md)。
-- **安全另存**：写操作先传 `dry_run=true`；复核变更后，用返回的 `source_sha256` 作为 `expected_source_sha256` 并选不存在的目标。真实预览仍为 `not_verified`。本机回归与样本差异见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+- **安全另存**：写操作先传 `dry_run=true`；复核变更后，用返回的 `source_sha256` 作为 `expected_source_sha256` 并选不存在的目标。真实预览仍为 `not_verified`。本机回归与样本差异见[验收记录](CPT_CONFIG_0.11.0.md)。
 
 ## CPT 数据列高级属性（v0.9.0）
 
@@ -77,7 +81,7 @@
 - `D002` 查看 `conflict` 的 `reason` 与 `conflicting_fields`。只有能静态确认的列清单及引用才允许迁移，不用生产查询猜列。动态投影、公式条件、参数作用域或未知条件结构无法证明时，先由设计器确认；不要删除过滤来绕过。
 - `V001` 查看 `changed_outside_request` 中的 `sheet/block/coord/field/before/after`。例如未请求的 `count → sum` 记为 `D003`。任一项失败均不输出部分文件。对成功结果再读取 `output_viewlet`；对 C02 请修复源模板本身的重叠或悬空父格。
 - 若 `.venv` 指向已迁移的 Python，使用匹配主次版本的本机解释器运行 `py -3.12 -B -X utf8 scripts/check_cpt_release.py --project-deps`。它只创建临时测试环境，不修复或替换原 `.venv`。真实预览、授权与正式 MCP 注册需分别核对。
-- 在项目根目录运行 `.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts/verify_advanced_columns.py --all-bindings`，会先复制样本，再复测过滤树、依赖和普通表及分块内可定位的绑定。只有旧脚本 `verify_data_columns.py` 支持 `--limit 1` 和 `--report <模板库外的新文件.json>`。
+- 在项目根目录运行 `.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts/verify_advanced_columns.py --all-bindings`，会先复制样本，再复测过滤树、依赖和普通表及分块内可定位的绑定。只有旧脚本 `verify_data_columns.py` 支持 `--limit 1` 和 `--report <模板库外的新文件.json>`。
 
 ## v0.8.0 单元格与悬浮元素
 
@@ -99,12 +103,12 @@
 
 第二个例子需要事先将自己的 Excel 文件放入 `imports`。服务器目录只读本机快照，程序和存储过程只支持配置。每次另存后，下一步使用返回的 `output_viewlet`。
 
-## Windows 路径示例（请按实际环境调整）
+## 本机环境
 
-| 项目 | 示例值 |
+| 项目 | 当前值 |
 |---|---|
 | 项目和运行入口 | `D:\FineReportMCP\run_mcp.py` |
-| Python | 本次已验证 `py -3.12`（3.12.10） |
+| Python | 本次已验证 `py -3.12`（3.12.10）；旧 `.venv` 指向失效的解释器 |
 | 图片处理 | 项目虚拟环境中的 Pillow 12.3.0，支持 PNG 和 JPEG 悬浮图片 |
 | 设计器 | `D:\FineReport_11.0`，本机版本 11.5.16 |
 | Excel 导入目录 | `D:\FineReportMCP\imports`，可通过 `FR_EXCEL_DIR` 指定 |
@@ -113,14 +117,14 @@
 | 预览服务 | `http://127.0.0.1:8075/webroot/decision` |
 | 配置 | `D:\FineReportMCP\.env`，显式环境变量优先，可通过 `FR_MCP_ENV_FILE` 指定其他文件 |
 
-本次没有更改 MCP 注册或重启服务。若注册项仍指向失效的 `.venv`，仅重连不能修复。请先按 [独立安装](RELEASE_1.0.0.md) 验证新环境，并在授权后切换对应入口。系统 Python 不一定含有所需依赖。
+若注册项仍指向失效的 `.venv`，请先按[独立安装](docs/DEPLOYMENT.md)验证新环境，再切换客户端。系统 Python 不一定含有所需依赖。
 
-有注册记录时无需重复添加。以下仅为换电脑或全新建环境的示例，不要覆盖已有配置。使用其他目录时同步修改 `.env` 和注册路径。
+本机已有注册记录，无需重复添加。以下仅为换电脑或全新建环境的示例，不要覆盖已有配置。使用其他目录时同步修改 `.env` 和注册路径。
 
 ```powershell
 Set-Location -LiteralPath D:\FineReportMCP
-py -3.12 -m venv .local\venv-1.0
-.\.local\venv-1.0\Scripts\python.exe -m pip install -e ".[test,db,browser]"
+py -3.12 -m venv .local\venv-1.1
+.\.local\venv-1.1\Scripts\python.exe -m pip install -e ".[test,db,browser]"
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 codex.cmd mcp get finereport
 ```
@@ -128,14 +132,14 @@ codex.cmd mcp get finereport
 只有确认没有同名服务时才需要注册。
 
 ```powershell
-codex.cmd mcp add finereport -- 'D:\FineReportMCP\.local\venv-1.0\Scripts\python.exe' -B -X utf8 'D:\FineReportMCP\run_mcp.py'
+codex.cmd mcp add finereport -- 'D:\FineReportMCP\.local\venv-1.1\Scripts\python.exe' -B -X utf8 'D:\FineReportMCP\run_mcp.py'
 ```
 
 `run_mcp.py` 是 stdio 服务，正常启动后等待客户端请求。若当前会话没有发现工具，先在新会话尝试，再检查 `codex.cmd mcp get finereport` 中的两个绝对路径。要撤销本机注册可执行 `codex.cmd mcp remove finereport`，该命令不删除项目和模板。
 
 ## 操作细节
 
-[工具清单](README.md#工具清单155-tools--5-resources) 包含 155 个工具和 5 个只读资源。建议先用 `fr_search_templates` 搜索，然后用 `fr_inspect_template`、`fr_inspect_grid` 或 `fr_inspect_fvs` 核对具体名称。最后用 `fr_validate_template` 检查输出。
+[工具清单](README.md#工具清单179-tools--5-resources) 包含 179 个工具和 5 个只读资源。建议先用 `fr_search_templates` 搜索，然后用 `fr_inspect_template`、`fr_inspect_grid` 或 `fr_inspect_fvs` 核对具体名称。最后用 `fr_validate_template` 检查输出。
 
 ### CPT 新建和编辑
 
@@ -212,16 +216,16 @@ v0.8.0 复测了原有 14 个数据集工具。本机扫描 2,937 个模板数�
 推荐查看 `MCP示例/地区销量汇总.cpt` 和 `MCP示例/区域销售看板_v2.fvs`。两者静态检查通过。第一版 `区域销售看板.fvs` 保留母版中的 `SELECT *` 等问题，审计未通过。第二版显式列出六个字段并排除空地区，已在本机快照核对 45 行及分地区查询结果。动态筛选和分页等静态警告仍应结合业务复核。目前本机预览接口返回登录页，尚未确认实际画面和图表联动。
 
 ```powershell
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 -m pytest -q --tb=short
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\smoke_cells.py --registered
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_cells.py
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_cell_library.py
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\smoke_stdio.py
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\smoke_datasets.py --registered
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_datasets.py
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_native.py
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_library.py cpt
-.\.local\venv-1.0\Scripts\python.exe -B -X utf8 scripts\verify_library.py fvs
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 -m pytest -q --tb=short
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\smoke_cells.py --registered
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_cells.py
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_cell_library.py
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\smoke_stdio.py
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\smoke_datasets.py --registered
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_datasets.py
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_native.py
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_library.py cpt
+.\.local\venv-1.1\Scripts\python.exe -B -X utf8 scripts\verify_library.py fvs
 ```
 
 `smoke_stdio.py` 默认检查已有示例。显式添加 `--examples` 才会在 `MCP示例` 下补建缺失的两个推荐文件，不覆盖已有文件。

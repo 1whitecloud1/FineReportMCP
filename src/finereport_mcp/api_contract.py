@@ -11,7 +11,10 @@ import re
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import Middleware
-from jsonschema import Draft202012Validator
+from fastmcp.tools import Tool
+
+from . import tool_guide
+from .input_checks import InputIssue
 
 from . import __version__
 from .config import Settings
@@ -32,7 +35,9 @@ def _hash(value):
 
 
 def capabilities():
+    from .deployment import build_info
     return dict(server=CONTRACT["name"], schema_version=SCHEMA, platform_write=False,
+                build=build_info()["build"], version=__version__,
                 tools=len(CONTRACT["tools"]), resources=len(CONTRACT["resources"]),
                 stable=sum(x["stability"] == "stable" for x in CONTRACT["tools"].values()),
                 experimental=sum(x["stability"] == "experimental" for x in CONTRACT["tools"].values()),
@@ -66,35 +71,18 @@ def _clean(payload, args, cfg):
 
 class RequestBoundary(Middleware):
     """Validate before the framework can coerce false, 0, strings or log bad input."""
-    def __init__(self, server):
-        self.server = server
-        self.validators = {}
-
     async def on_call_tool(self, context, call_next):
-        if not self.validators:
-            self.validators = {t.name: Draft202012Validator(t.parameters)
-                               for t in await self.server.list_tools(run_middleware=False)}
         request = context.message
-        validator = self.validators.get(request.name)
         data = request.arguments if request.arguments is not None else {}
-        if validator is not None:
-            try:
-                valid = validator.is_valid(data)
-                if valid:
-                    # JSON Schema accepts 1.0 as an integer. Runtime flags and counters
-                    # intentionally require genuine booleans/integers on the wire.
-                    for key, value in data.items():
-                        spec = validator.schema["properties"][key]
-                        types = {p.get("type") for p in spec.get("anyOf", [spec])}
-                        if "integer" in types and not types.intersection({"number", "string"}):
-                            if value is not None and type(value) is not int:
-                                valid = False
-                        if "boolean" in types and types <= {"boolean", "null"} and value is not None and type(value) is not bool:
-                            valid = False
-            except (KeyError, TypeError, ValueError, RecursionError):
-                valid = False
-            if not valid:
-                raise ToolError("V001 unexpected input: 参数不符合工具声明，未执行")
+        if request.name not in tool_guide.CATALOG:
+            matches = tool_guide._suggest(request.name)
+            raise ToolError("V001 未注册工具。用 fr_tool_help 确认名称。相近工具 " + "、".join(matches))
+        try:
+            reason = tool_guide.diagnose(request.name, data)
+        except (KeyError, TypeError, ValueError, RecursionError):
+            reason = "参数结构无效或嵌套过深"
+        if reason:
+            raise ToolError(tool_guide.error_message(request.name, reason) + "。未执行")
         with request_budget():
             return await call_next(context)
 
@@ -146,22 +134,33 @@ def register(mcp, fn):
             return dict(_clean(result, params, cfg), schema_version=SCHEMA)
         except Blocked as exc:
             return dict(ok=False, code=exc.code, status="blocked", error=str(exc), schema_version=SCHEMA)
+        except InputIssue as exc:
+            raise ToolError(tool_guide.error_message(name, str(exc))) from None
+        except FileNotFoundError:
+            tip = ("请检查 FR_DEMO_DB 或 FR_HOME 的本地库配置" if name in
+                   ("fr_db_probe", "fr_db_dry_run", "fr_schema_columns", "fr_db_distinct")
+                   else "请用 fr_search_templates 核对 reportlets 相对路径及扩展名")
+            raise ToolError(f"P001 {name} 文件不存在，{tip}") from None
         except FileExistsError:
             raise ToolError("P001 目标已存在，拒绝覆盖") from None
         except OSError:
             raise ToolError("P001 文件不可用，检查相对路径、目录与权限") from None
-        except (ValueError, TypeError, KeyError, IndexError, OverflowError, SyntaxError):
-            raise ToolError("V001 unexpected input: 检查参数、字段和模板结构") from None
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError, SyntaxError, AttributeError):
+            raise ToolError(tool_guide.error_message(name, tool_guide._hint(name, kwargs))) from None
         except Exception:
             # Do not pass traceback, credentials, SQL values or plugin messages to FastMCP.
-            raise ToolError("V001 请求失败，未读取到可信结果") from None
+            raise ToolError(f"V001 {name} 请求失败，未读取到可信结果。请用 fr_tool_help 核对参数") from None
 
     boundary.__signature__ = sig
     boundary.__annotations__ = {k: v.annotation for k, v in sig.parameters.items()}
     boundary.__annotations__["return"] = sig.return_annotation
-    mcp.tool(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
+    if name in tool_guide.SQL_WRITERS:
+        boundary.__doc__ = f"{inspect.getdoc(fn)}\n\n{tool_guide.SQL_GUIDANCE}"
+    tool = Tool.from_function(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
                     "stability": spec["stability"], "legacy": spec["legacy"]},
                     output_schema=output_for(name), timeout=120.0)
+    mcp.add_tool(tool)
+    tool_guide.remember(tool)
     return fn
 
 

@@ -461,7 +461,12 @@ def inspect_xml_bytes(path: Path, raw: bytes, reportlets_dir: Path | None = None
         from .writeback_checks import review
         writeback = review(root)
 
+    business = {}
+    if template_kind == 'cpt':
+        from .business_audit import audit
+        business = audit(root)
     return {
+        **business,
         "file": path.name,
         "template_kind": template_kind,
         "root_tag": root.tag,

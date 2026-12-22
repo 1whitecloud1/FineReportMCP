@@ -6,13 +6,13 @@
 
 检查大表时按工作表或分块限定行列范围，再分段读取。不要把达到返回上限的结果当作检查完整工作簿。原生排序、真实显示仍需分别验收。
 
-注册名示例 `finereport`。原 0.8.0 的 49 个工具和 2 个资源仍在 1.0.0 的 155 个工具和 5 个资源中。以下 15 个工具面向 `.cpt`，其中 3 个只读、12 个另存新文件。FVS 组件请用 `fr_inspect_fvs` 和 `fr_edit_fvs`。数据集管理另见[数据集指南](DATASETS_GUIDE.md)。
+注册名示例 `finereport`。原 0.8.0 的 49 个工具和 2 个资源仍在 1.1.0 的 179 个工具和 5 个资源中。以下 15 个工具面向 `.cpt`，其中 3 个只读、12 个另存新文件。FVS 组件请用 `fr_inspect_fvs` 和 `fr_edit_fvs`。数据集管理另见[数据集指南](DATASETS_GUIDE.md)。
 
 ## 在 Codex 中开始
 
 可以直接把这段话发给 Codex。
 
-> 用 finereport 检查 `fr_env_status`，确认 `mcp_version` 是 1.0.0。只读检查 `MCP示例/地区销量汇总.cpt` 的 A1，告诉我它是否合并、引用了谁、有没有控件和超链接，再列出本页悬浮元素。不要打开设计器。
+> 用 finereport 检查 `fr_env_status`，确认 `mcp_version` 是 1.1.0。只读检查 `MCP示例/地区销量汇总.cpt` 的 A1，告诉我它是否合并、引用了谁、有没有控件和超链接，再列出本页悬浮元素。不要打开设计器。
 
 检查完再下达修改指令。
 
@@ -86,14 +86,14 @@
 > B2 设为 14 磅、加粗、右对齐，按两位小数显示，只改底边。
 
 ```json
-{"name":"fr_set_cell_style","arguments":{"viewlet":"单格01.cpt","coord":"B2","style":{"size":84,"bold":true,"align":"right","format":"decimal","borders":{"bottom":{"style":2,"color":"#164C78"}}},"output_viewlet":"单格02.cpt"}}
+{"name":"fr_set_cell_style","arguments":{"viewlet":"单格01.cpt","coord":"B2","style":{"font_size_pt":14,"bold":true,"align":"right","format":"decimal","borders":{"bottom":{"style":2,"color":"#164C78"}}},"output_viewlet":"单格02.cpt"}}
 ```
 
 `style` 为非空对象。先复制目标格所用样式，再注册或复用相同样式，其他共用旧样式的格子保留原样。
 
 | 键 | 可用值 |
 |---|---|
-| `font`、`size` | 字体名，字号为 1–6000 的整数，单位为 1/6 磅，12 磅传 72。 |
+| `font`、`font_size_pt`、`size` | 字体名，推荐用 `font_size_pt` 直接传磅数。也可单独用 `size` 传带单位的字号或 1–6000 的原生整数，每单位 1/8 磅。12 磅对应 96，15 磅对应 120。 |
 | `bold`、`italic`、`underline` | 布尔值。 |
 | `align`、`valign` | 水平 `left/center/right` 或 `2/0/4`。垂直 `top/middle/bottom` 或 `1/0/3`。数字形式用整数。 |
 | `fg`、`bg` | 字色、背景色。颜色用 `#RRGGBB` 或有符号 32 位整数。`bg:null` 清除背景。 |

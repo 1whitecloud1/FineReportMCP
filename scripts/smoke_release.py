@@ -32,13 +32,14 @@ async def exercise(home):
     env = dict(FR_HOME=str(home), FR_REPORTLETS_DIR=str(folder), FR_DEMO_DB=str(db),
                FR_MCP_ENV_FILE=str(home / "no.env"), FR_BASE_URL="offline://not-authorized",
                FR_READONLY_DSN="", FR_USERNAME="", FR_PASSWORD="")
-    server = StdioServerParameters(command=sys.executable, args=["-B","-X","utf8",str(ROOT / "run_mcp.py")],
+    command, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv)>1 else (sys.executable, ["-B","-X","utf8",str(ROOT / "run_mcp.py")])
+    server = StdioServerParameters(command=command, args=args,
                                    env=env, cwd=str(home))
     async with stdio_client(server) as streams, ClientSession(*streams) as client:
         info = await client.initialize()
-        assert info.serverInfo.name == CONTRACT["name"] and info.serverInfo.version == "1.0.0"
+        assert info.serverInfo.name == CONTRACT["name"] and info.serverInfo.version == CONTRACT["version"]
         tools = (await client.list_tools()).tools
-        assert len(tools) == 155
+        assert len(tools) == 179
         assert sorted(str(r.uri) for r in (await client.list_resources()).resources) == CONTRACT["resources"]
         for tool in tools:
             spec = CONTRACT["tools"][tool.name]
@@ -88,7 +89,7 @@ async def exercise(home):
         assert not capture["ok"] and capture["preview"] == "not_verified" and "screenshot_path" not in capture
         assert (folder / "sample.cpt").read_bytes() == original and not list(folder.rglob(".fr-*"))
         assert sha256(db.read_bytes()).digest() == before
-        print("PASS input/output schemas 155, resources 5, legacy SQL/JS/DB fixture/CPT/FVS, no real preview")
+        print("PASS input/output schemas 179, resources 5, legacy SQL/JS/DB fixture/CPT/FVS, no real preview")
 
 
 if __name__ == "__main__":

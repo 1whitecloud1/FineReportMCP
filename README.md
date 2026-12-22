@@ -1,8 +1,8 @@
-# FineReport MCP 1.0.0 · HF1
+# FineReport MCP 1.1.0
 
-本仓库是源码版本。HF1 修复参数控件换型、复选框联动、多选值格式和 A5 纸宽保护，协议版本仍为 1.0.0。详见[参数与版式修订说明](PARAM_FIX_GUIDE.md)。
+**Windows 快速部署**　[安装、数据迁移、升级与回退](docs/DEPLOYMENT.md) · [版本记录](CHANGELOG.md) · [工具与参数指南](TOOL_GUIDE.md)
 
-Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成单文件 EXE。仓库不包含本地二进制包、私有配置、业务报表或帆软运行库。
+Windows 独立版执行 `FineReport-MCP.exe install --client dsh --client codex` 可将两个客户端接入同一入口。已有配置和教程时，请先按部署指南执行 `init --from`。仓库不包含本地凭据、业务报表、教程正文和 FineReport 运行库。
 
 **Windows / Codex 用户请先读 [本机快速使用指南](LOCAL_GUIDE.md)**。注册名示例为 `finereport`，请用 `fr_env_status` 复核实际加载的版本。可直接在新会话中要求搜索母版、新建 CPT、从空白页或母版新建 FVS 或另存修改版。
 
@@ -12,11 +12,25 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 
 面向 **FineReport 11.x**（兼容设计器本地 `reportlets/` 与内置/测试服决策平台）的 FastMCP Server，内置 SQL/JS/FRM 静态门禁，让 AI 安全接管从「只读查库 → 解析/新建报表 → 参数同步 → 门禁改写 → 预览验收」的完整开发链路。
 
-## 本地稳定核心（1.0.0）
+## 本地稳定核心（1.1.0）
 
-`finereport-mcp` 使用 stdio。共 **155 个工具、5 个只读资源**，其中 116 个工具为稳定接口，39 个为实验接口。启动后应看到 `mcp_version=1.0.0` 和 `contract.platform_write=false`。本机目录更新不代表客户端、设计器或线上服务已切换。
+服务使用 stdio。共 **179 个工具、5 个只读资源**，其中 123 个工具为稳定接口，56 个为实验接口。启动后应看到 `mcp_version=1.1.0` 和 `contract.platform_write=false`。响应结构版本 `schema_version` 保持 1.0.0。
 
-- Windows 本地包、全新安装、保留旧环境与回退：[安装与升级](RELEASE_1.0.0.md)。
+### DSH 和 Codex 调用工具
+
+制作或复核 CPT 时，按[参数联动与表样验收指南](AUDIT_GUIDE.md)区分静态检查、只读试算和在线 CSV 验收。工具返回未验证时，保留具体原因。
+
+先让 `fr_tool_help` 核对工具名和参数。查本地字段用 `fr_schema_columns`，查本地去重值用 `fr_db_distinct`。外部 DBX 连接必须由 DBX 服务读取。详见[工具选择、参数预检与纠错示例](TOOL_GUIDE.md)。
+
+普通报表支持[带单位的行高列宽、原生斜线表头、打印分页估算和官方样例对照](LAYOUT_GUIDE.md)。交叉报表交付前请用 `fr_check_crosstab` 检查交叉点的明细数与汇总方式。实操测试可用 [DS 阅卷说明](exercises/DS01/阅卷说明.md)。
+
+进阶盲测可用 [PROD01 分销经营对账](exercises/PROD01/阅卷说明.md)。依次发放商品毛利、区域净销售额和运费复核三张工单，分别核对模板结构、原始导出和交互证据。
+
+### 检索帆软官方教程
+
+用 `fr_search_docs` 查找“下拉复选框 参数联动”，再将结果的 `doc_id` 传给 `fr_read_doc`。函数用法可直接用 `fr_search_functions` 查询。首次同步、增量更新与离线重建见[教程知识库指南](DOCS_GUIDE.md)。本地索引独立于模板缓存，不随分发包发布。
+
+- Windows 独立包、全新安装、保留旧环境与回退见[安装与升级](docs/DEPLOYMENT.md)。
 - 支持范围、原生读回和未验证项目：[兼容矩阵](COMPATIBILITY_1.0.0.md)。工具等级与签名见 [API 清单](src/finereport_mcp/api_contract.json)。
 - MCP 结构化结果增加 `schema_version`；实际另存模板时追加 `change_set`，含来源、基线、请求、输出哈希和变更类别。旧字段保留，拒绝字符串伪装的布尔值。源版本变化返回 `P002`，不要对旧副本自动重试。
 
@@ -37,7 +51,7 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 - 将数据集、网格、参数、图表改动放在一个 ChangeSet，预检后一次另存。核对差异、分组总计、筛选结果和图表数据。
 - 仅查询当前凭据有权读取的在线目录与字段。**未配置经过核准的只读接口时返回 unsupported，不访问平台，也不以本地数据冒充。**
 
-见[操作、配置和边界](DELIVERY_GUIDE.md)、[兼容矩阵](COMPATIBILITY_1.0.0.md)。本地源码更新不代表已经部署或真实平台已通过验收。
+见[操作、配置和边界](DELIVERY_GUIDE.md)、[验收与未验证项](DELIVERY_0.18.0.md)。本地源码更新不代表已经部署或真实平台已通过验收。
 
 ## 参数面板、工作表与大屏（0.12.0 → 0.14.0）
 
@@ -47,13 +61,13 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 - [工作表与区域](STRUCTURE_GUIDE.md)：12 个工具。管理 Sheet、插删行列、移动和按字段复制、原生分栏。聚合块单独处理；子表只重绑已有对象。
 - [FVS 页面与组件](FVS_GUIDE.md)：9 个工具。从最小空白页开始，复制页面与组件树，独立维护图表、表格资源、事件目标、布局与分组。
 
-写前可传 `dry_run=true`，核对结果后带 `expected_source_sha256` 指定新目标。SQL、JS、引用或 ZIP 回读失败均不生成文件。**离线通过不代表已验证登录预览**。见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+写前可传 `dry_run=true`，核对结果后带 `expected_source_sha256` 指定新目标。SQL、JS、引用或 ZIP 回读失败均不生成文件。**离线通过不代表已验证登录预览**。见[本次验收与限制](STRUCTURE_0.14.0.md)。
 
 ## CPT 原生图表与填报配置（0.10.0 → 0.11.0）
 
 该阶段源码注册 **73 个工具、2 个只读资源**。原有 56 个工具保留，新增[原生图表 9 项](CHARTS_GUIDE.md)和[填报配置 8 项](WRITEBACK_GUIDE.md)。支持从零创建十种图表，或按工作表设置内置提交器、字段、匹配键、顺序、校验及主明细关系。先预检，再带源文件哈希另存；不提供真实填报执行接口。
 
-用 `run_mcp.py` 重启源码服务后检查 `fr_env_status` 的版本。已有进程和独立 EXE 不会自动更新。原生库读取通过不等于授权预览或提交验证。详见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+用 `run_mcp.py` 重启源码服务后检查 `fr_env_status` 的版本。已有进程和独立 EXE 不会自动更新。原生库读取通过不等于授权预览或提交验证。详见[验收记录](CPT_CONFIG_0.11.0.md)。
 
 ## CPT 数据列高级属性（0.9.0）
 
@@ -67,7 +81,7 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 
 `fr_inspect_grid` 和 `fr_inspect_cell_properties` 共用 `data_column`。数据列过滤看 `data_column.filter`，条件样式仍看 `conditions` / `has_highlight`。换字段或数据集且无法证明原条件仍有效时返回 `D002`。保存前按工作表、分块、单元格和字段核对源文件与序列化候选；发现请求外差异返回 `V001`，整批不输出，汇总漂移另标 `D003`。原 C02、SQL、JS、XML、拒绝覆盖及原子另存门禁不变。
 
-详见[本机示例](LOCAL_GUIDE.md#cpt-数据列安全重绑)与[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+详见[本机示例](LOCAL_GUIDE.md#cpt-数据列安全重绑)与[复测记录](CPT_DATA_COLUMNS_RETEST_2026-12-16.md)。
 
 ## 核心特性
 
@@ -79,11 +93,27 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 6. **模板数据集管理**　v0.7.0 新增 14 个工具，支持查询、内置表、Excel、树、关联、跨模板复制与静态依赖检查。程序和存储过程只读写配置。服务器目录来自本机快照。参见[数据集使用指南](DATASETS_GUIDE.md)。
 7. **CPT 单元格与悬浮元素**　v0.8.0 新增 15 个工具，可检查引用、调整扩展与样式、设置排序、配置 13 类控件、条件和链接、管理悬浮元素。[中文使用指南](CELL_TOOLS_GUIDE.md) 提供完整参数、设计器功能对照和可连续执行的 JSON 示例。
 
-## 工具清单（155 Tools + 5 Resources）
+[生产报表验收与页面配置指南](PRODUCTION_GUIDE.md) 包含同键对账、金额精度、字典歧义及分页和填报示例。
+
+## 工具清单（179 Tools + 5 Resources）
 
 | 分类 | 工具 / 资源 | 说明 |
 |---|---|---|
 | 环境与目录 | `fr_env_status`、`fr_list_templates`、`fr_search_templates` | 检查目录、预览服务、脱敏数据源与门禁状态；列出可用模板 |
+| 工具使用帮助 | `fr_tool_help` | 从已注册工具中查找名称、真实参数声明和常用示例，可静态检查拟调用参数 |
+| 尺寸与版面 | `fr_convert_units` | 换算物理长度、像素、字符宽及原生字号 |
+| 分页检查 | `fr_check_pagination` | 按展开数量、可用纸面和重复区域预估分页 |
+| 生产分页 | `fr_set_production_pagination` | 设置网页固定行数、打印页号、顺序、居中、页眉页脚高度 |
+| 填报页面 | `fr_set_writeback_page` | 设置离开提示、自动暂存、编辑行、增删行按钮 |
+| 参数兼容性 | `fr_check_param_expressions` | 定位占位符、空参及多选表达式问题 |
+| 字典质量 | `fr_check_dictionary_quality` | 检查空值、重复键及同名歧义 |
+| 精度审计 | `fr_audit_precision` | 按十进制规则逐行重算及比较汇总顺序 |
+| 跨报表对账 | `fr_reconcile_reports` | 比较同一快照的键覆盖与金额 |
+| 模板对照 | `fr_compare_layout` | 逐项对照本地官方模板的结构、样式与页面设置 |
+| 交叉表验收 | `fr_check_crosstab` | 对照 FRDemo 明细数量检查汇总和扩展 |
+| [联动与查询检查](AUDIT_GUIDE.md) | `fr_validate_param_linkage`、`fr_test_param_scenarios`、`fr_validate_sql_simplicity` | 核对控件、事件及多选格式，试算 FRDemo 双层联动，识别写死的交叉表列 |
+| [报表业务验收](AUDIT_GUIDE.md) | `fr_validate_grid_logic`、`fr_validate_requirements`、`fr_preview_verify` | 核对父子格、表样要求以及在线 CSV 的表头、行数和指定列值 |
+| 官方教程 | `fr_search_docs`、`fr_read_doc`、`fr_list_doc_categories`、`fr_search_functions`、`fr_update_docs` | 离线全文检索、分段阅读、分类与函数查询，按需联网同步 |
 | 模板解析与审计 | `fr_inspect_template`、`fr_validate_template` | 抽取数据集 SQL、参数、控件、JS 事件与参数一致性；一键全量审计 |
 | 新建与改写 | `fr_create_cpt_from_sql`、`fr_upsert_param`、`fr_clone_template`、`fr_patch_dataset_sql`、`fr_patch_js_event` | 新建 `.cpt`、同步参数三处一致、克隆与定点替换 SQL/JS（全走门禁且不覆盖原文件） |
 | 参数引用与控件 | `fr_inspect_param_panel`、`fr_add_param_widget`、`fr_edit_param_widget`、`fr_delete_param_widget`、`fr_rename_param` | 引用审计、冲突预检与三层改名 |
@@ -110,7 +140,7 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 | 预览与导入 | `fr_preview_dataset`、`fr_edit_embedded_data`、`fr_import_excel` | 查询样本、编辑内置数据行列，导入或链接 Excel |
 | 数据集组合 | `fr_create_relation_dataset`、`fr_create_tree_dataset` | 条件合并、按键关联或构建递归树 |
 | 服务器数据集 | `fr_list_server_datasets` | 只读查询本机 FineDB 快照中的名称和类型 |
-| 只读数据库 | `fr_db_probe`、`fr_db_dry_run` | 读取 `FRDemo.script` 内存快照、`FRDemo.db` 或外部库（无 DSN 时自动降级输出只读探查 SQL） |
+| 只读数据库 | `fr_schema_columns`、`fr_db_distinct`、`fr_db_probe`、`fr_db_dry_run` | 查字段、本地单列去重、元数据探查及只读试跑。外部连接未取得数据时不得以本地数据代替 |
 | 预览验收 | `fr_preview_check`、`fr_preview_screenshot` | 校验预览接口（支持 `token/login` 自动鉴权与 `11300001` 诊断）与可选 Playwright 截图 |
 | [交互与明细](DELIVERY_GUIDE.md) | `fr_inspect_fvs_events`、`fr_manage_fvs_events`、`fr_set_fvs_linkage`、`fr_set_fvs_refresh`、`fr_set_fvs_pagination`、`fr_edit_fvs_table`、`fr_validate_fvs_interactions` | 结构化事件、参数、条件、轮播、刷新、私有 .ec 表格 |
 | [文件交付](DELIVERY_GUIDE.md) | `fr_export_report`、`fr_export_excel`、`fr_export_pdf`、`fr_export_image`、`fr_export_word`、`fr_batch_export` | 格式核对、内容验证、排他生成 |
@@ -130,9 +160,9 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 
 ## 其他客户端安装与配置
 
-### 方式一：Windows 1.0.0 独立版 EXE
+### 方式一：Windows 1.1.0 独立版 EXE
 
-从本次本地构建目录 `dist/v1-0-0-hf1-standalone/` 选取 **`FineReport-MCP.exe`**（单文件可执行程序，同时内置图形配置向导与 STDIO MCP 服务）：
+从本次本地构建目录 `dist/v1-1-0/` 选取 **`FineReport-MCP.exe`**（单文件可执行程序，同时内置图形配置向导与 STDIO MCP 服务）：
 
 1. **直接双击运行 `FineReport-MCP.exe`**，弹出中文可视化配置界面；
 2. 点击「浏览...」选择 FineReport 安装目录（自动识别 `reportlets` 模板目录与 `FRDemo.db`），按需填写决策平台账号或外部只读 DSN；
@@ -144,7 +174,7 @@ Windows 可运行 `setup.cmd` 或按[构建步骤](RELEASE_1.0.0.md)自行生成
 
 如果你克隆了本仓库且本机装有 Python 3.10+，直接**双击根目录的 `setup.cmd`** 即可（无需手动敲 PowerShell 命令，也不会被执行策略拦截）：
 
-- 自动探测本机 Python 3.10+ 并创建隔离的 `.local/venv-1.0` 虚拟环境；
+- 自动探测本机 Python 3.10+ 并创建隔离的 `.local/venv-1.1` 虚拟环境；
 - 自动安装 `finereport-mcp` 依赖；
 - 弹出同样的**中文图形配置界面**，点选目录后一键保存并挂载。
 

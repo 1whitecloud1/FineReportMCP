@@ -12,7 +12,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 from typing import Any
 
-from .config import _parse_env_file, get_app_root
+from .config import _parse_env_file, default_env_path
 from .setup_cli import (
     _build_mcp_entry,
     _client_config_path,
@@ -63,7 +63,7 @@ class SetupGuiApp:
     ) -> None:
         self.root = root
         self.is_frozen = bool(getattr(sys, "frozen", False))
-        self.env_path = (env_path or (get_app_root() / ".env")).expanduser()
+        self.env_path = (env_path or default_env_path()).expanduser()
         self.python_exe = python_exe.strip()
         self.server_exe = server_exe.strip()
         if not self.server_exe and self.is_frozen and not self.python_exe:

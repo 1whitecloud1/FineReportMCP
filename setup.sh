@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FineReport MCP 1.0.0 macOS / Linux 一键安装与配置脚本
+# FineReport MCP 1.1.0 macOS / Linux 一键安装与配置脚本
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,7 +17,7 @@ for arg in "$@"; do
   esac
 done
 
-VENV_PY="$PROJECT_ROOT/.local/venv-1.0/bin/python"
+VENV_PY="$PROJECT_ROOT/.local/venv-1.1/bin/python"
 if [ ! -x "$VENV_PY" ]; then
   SYS_PY=""
   for cand in python3.12 python3.11 python3.10 python3; do
@@ -32,8 +32,8 @@ if [ ! -x "$VENV_PY" ]; then
     echo "错误：未检测到 Python 3.10+，请先安装后重试。" >&2
     exit 1
   fi
-  echo "[1/3] 使用 $SYS_PY 创建虚拟环境 .local/venv-1.0 ..."
-  "$SYS_PY" -m venv "$PROJECT_ROOT/.local/venv-1.0"
+  echo "[1/3] 使用 $SYS_PY 创建虚拟环境 .local/venv-1.1 ..."
+  "$SYS_PY" -m venv "$PROJECT_ROOT/.local/venv-1.1"
 else
   echo "[1/3] 复用已有虚拟环境: $VENV_PY"
 fi

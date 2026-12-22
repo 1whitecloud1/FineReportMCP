@@ -8,9 +8,9 @@ from .cell_io import boolean, color as _color, keys, named, number, put
 from .grid_engine import _sheet
 from .storage import unique
 
-_PAPERS={"A3":(297,420),"A4":(210,297),"A5":(148,210),"letter":(215.9,279.4),"legal":(215.9,355.6)}
-_SIDES=("top","left","bottom","right")
-_FU_MM=144000
+from .grid_units import PAPERS as _PAPERS, SIDES as _SIDES, FU
+
+_FU_MM=FU['mm']
 _TEXT="com.fr.base.headerfooter.TextHFElement"
 _MARK="com.fr.base.iofile.attr.WatermarkAttr"
 

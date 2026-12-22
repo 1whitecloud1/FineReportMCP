@@ -5,6 +5,7 @@ from collections import Counter
 from contextlib import closing
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
@@ -48,7 +49,7 @@ def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=N
     if not cfg.reportlets_dir or not cfg.reportlets_dir.is_dir():
         raise ValueError('请配置 reportlets 目录')
     root = cfg.reportlets_dir.resolve()
-    folder = cache_dir or get_app_root() / '.cache'
+    folder = cache_dir or get_app_root() / ('cache' if os.environ.get('FR_MCP_HOME') else '.cache')
     folder.mkdir(parents=True, exist_ok=True)
     filename = hashlib.sha256(str(root).encode()).hexdigest()[:16] + '.sqlite3'
     counts = Counter()

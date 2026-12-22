@@ -64,5 +64,5 @@
 
 - `py -3.12 -B -X utf8 scripts/check_cpt_release.py --project-deps --steps charts config_stdio`：隔离环境中的回归与实际 MCP 调用。
 - `py -3.12 -B -X utf8 scripts/verify_config_library.py`：复制库内样本，对照结构和原件哈希。只在临时副本试改样式。
-- `py -3.12 -B -X utf8 scripts/verify_native_config.py`：使用本机 FineReport JAR/JRE 和 javac 读回合成工作簿，不启动平台、不请求预览。详见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+- `py -3.12 -B -X utf8 scripts/verify_native_config.py`：使用本机 FineReport JAR/JRE 和 javac 读回合成工作簿，不启动平台、不请求预览。详见[验收记录](CPT_CONFIG_0.11.0.md)。
 

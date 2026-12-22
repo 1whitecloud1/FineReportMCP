@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finereport-mcp"
-version = "1.0.0"
+version = "1.1.0"
 description = "FineReport 11.x MCP Server：模板解析、新建报表、参数同步、内置门禁校验、只读库探查、图形配置与独立 EXE"
 readme = "README.md"
 license = {text = "MIT"}
@@ -27,18 +27,21 @@ dependencies = [
   "xlrd>=2.0.2,<3",
   "defusedxml>=0.7.1",
   "Pillow>=11.3,<14",
+  "PyYAML>=6.0.2,<7",
+  "tomli>=2.2; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
 db = ["sqlalchemy>=2.0"]
 browser = ["playwright>=1.45"]
 test = ["pytest>=8,<10"]
-build = ["pyinstaller>=6.0"]
+build = ["pyinstaller>=6.0", "setuptools>=78", "wheel>=0.45"]
 
 [project.scripts]
-finereport-mcp = "finereport_mcp.server:main"
+finereport-mcp = "finereport_mcp.cli:main"
 finereport-mcp-setup = "finereport_mcp.setup_cli:main"
 finereport-mcp-gui = "finereport_mcp.setup_gui:main"
+finereport-mcp-docs = "finereport_mcp.docs_sync:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -51,3 +54,10 @@ finereport_mcp = ["api_contract.json"]
 
 [tool.setuptools.data-files]
 "share/finereport_mcp/native" = ["scripts/CheckNativeStructure.java", "scripts/CheckNativeValidation.java"]
+
+[tool.uv]
+constraint-dependencies = [
+  "mcp==1.30.0",
+  "playwright==1.66.0; python_version >= '3.12'",
+  "SQLAlchemy==2.1.10; python_version >= '3.12'",
+]

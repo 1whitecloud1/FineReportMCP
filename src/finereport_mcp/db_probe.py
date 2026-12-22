@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Settings
+from .input_checks import InputIssue
 
 ALLOWED_HEAD = re.compile(r"^\s*(select|with|show|describe|explain|pragma)\b", re.I)
 FORBIDDEN_SQL = re.compile(
@@ -166,6 +167,52 @@ def _quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
+def _local_table(conn, table):
+    row = conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','view') "
+                       "AND name=? COLLATE NOCASE AND name NOT GLOB 'sqlite_*'", (table,)).fetchone()
+    if not row:
+        raise InputIssue('table 不在当前本地库，请先调用 fr_db_probe(action="tables") 确认表名')
+    return row[0]
+
+
+def _column_sql(dialect, schema, table):
+    sql = DIALECT_SQL_BANK[dialect]["columns"]
+    base, order = sql.rsplit("ORDER BY", 1)
+    owner, name = {"mysql": ("table_schema", "table_name"), "postgresql": ("table_schema", "table_name"),
+                   "oracle": ("owner", "table_name"), "sqlserver": ("s.name", "t.name")}[dialect]
+    if dialect == "sqlserver":
+        base += "WHERE 1=1 "
+    if dialect in ("postgresql", "sqlserver") and schema:
+        base += f"AND {owner} = '<DB_SCHEMA>' "
+    if table:
+        base += f"AND {name} = '<TABLE_NAME>' "
+    return base + "ORDER BY" + order
+
+
+def _external_identifier(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[\w$# -]{1,128}", name) or not name.strip():
+        raise InputIssue("schema、owner 和 table 请分别填写单个标识符，不能包含限定前缀、引号或 SQL")
+
+
+def check_probe(dialect="sqlite", action="tables", schema=None, table=None, **_):
+    d = dialect.lower().strip()
+    if d != "sqlite" and d not in DIALECT_SQL_BANK:
+        raise InputIssue("dialect 应为 sqlite、mysql、oracle、sqlserver 或 postgresql。DBX 的 db19c 请用 mcp__dbx__schema_columns")
+    if action == "distinct":
+        raise InputIssue('本地去重请改用 fr_db_distinct，传 table 和 column，不传 action 或 type')
+    if action not in ("tables", "columns", "indexes", "relations", "profile"):
+        raise InputIssue("action 仅支持 tables、columns、indexes、relations、profile")
+    if d == "sqlite":
+        if schema and schema.lower() not in ("main", "public"):
+            raise InputIssue("默认 sqlite 只读本地演示库。外部库请指定 dialect 和 schema，DBX 连接用 mcp__dbx__schema_columns")
+        if action != "tables" and not table:
+            raise InputIssue("此 action 需要 table，可用 fr_db_probe(action=\"tables\") 查表")
+    else:
+        for item in (schema, table):
+            if item is not None:
+                _external_identifier(item)
+
+
 def _probe_sqlite(
     db_path: Path,
     action: str,
@@ -193,12 +240,7 @@ def _probe_sqlite(
 
         if not table:
             raise ValueError(f"action='{action}' 必须提供 table 参数")
-        exists = cur.execute(
-            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?",
-            (table,),
-        ).fetchone()
-        if not exists:
-            raise ValueError(f"表或视图不存在: {table}")
+        table = _local_table(conn, table)
 
         q_table = _quote_ident(table)
         if action == "columns":
@@ -268,6 +310,7 @@ def probe_database(
 ) -> dict[str, Any]:
     cfg = settings or Settings.load()
     d = dialect.lower().strip()
+    check_probe(d, action, schema, table)
     if d == "sqlite":
         result = _probe_sqlite(
             cfg.demo_db,
@@ -282,37 +325,45 @@ def probe_database(
             result['mode'] = 'hsqldb_snapshot_sqlite_readonly'
         return result
 
-    if d not in DIALECT_SQL_BANK:
-        raise ValueError(f"不支持的方言: {dialect}（可选 sqlite/mysql/sqlserver/oracle/postgresql）")
-
     # 外部库若配了 FR_READONLY_DSN 且 sqlalchemy 可用，则只读执行；否则降级输出 SQL
     dsn = cfg.readonly_dsn
+    sql = (_column_sql(d, schema, table) if action == "columns" else DIALECT_SQL_BANK[d].get(action, ""))
+    bindings = {}
+    for label, value, key in (("DB_SCHEMA", schema, "owner"), ("DB_NAME", schema, "owner"),
+                              ("TABLE_NAME", table, "table_name")):
+        if value and f"'<{label}>'" in sql:
+            sql = sql.replace(f"'<{label}>'", ":" + key)
+            bindings[key] = value
+    display_sql = sql
+    for key, value in bindings.items():
+        display_sql = display_sql.replace(":" + key, "'" + value + "'")
     if dsn and action in DIALECT_SQL_BANK[d]:
         try:
             from sqlalchemy import create_engine, text as sa_text
 
-            sql = DIALECT_SQL_BANK[d][action]
-            sql = sql.replace("<DB_NAME>", schema or "<DB_NAME>").replace("<DB_SCHEMA>", schema or "<DB_SCHEMA>")
             if "<DB_NAME>" not in sql and "<DB_SCHEMA>" not in sql:
                 assert_readonly(sql)
                 engine = create_engine(dsn)
                 try:
+                    if engine.dialect.name != {"sqlserver": "mssql"}.get(d, d):
+                        return dict(mode="degraded_sql", action=action, dialect=d, sql=display_sql,
+                                    warning="FR_READONLY_DSN 与指定方言不一致，未执行查询")
                     with engine.connect() as conn:
-                        res = conn.execute(sa_text(sql.rstrip(";")))
-                        rows = [dict(r._mapping) for r in res.fetchmany(200)]
-                    return {"mode": "sqlalchemy_readonly", "dialect": d, "action": action, "rows": rows}
+                        res = conn.execute(sa_text(sql.rstrip(";")), bindings)
+                        rows = [dict(r._mapping) for r in res.fetchmany(201)]
+                    return {"mode": "sqlalchemy_readonly", "dialect": d, "action": action,
+                            "rows": rows[:200], "truncated": len(rows) > 200}
                 finally:
                     engine.dispose()
         except ImportError:
             pass
-        except Exception as exc:
-            msg = re.sub(r"://[^\s]+", "://<REDACTED>", str(exc).splitlines()[0])
+        except Exception:
             return {
                 "mode": "degraded_sql",
                 "dialect": d,
                 "action": action,
-                "warning": f"只读连接执行失败（{msg}），已降级为输出探查 SQL",
-                "sql": DIALECT_SQL_BANK[d].get(action, ""),
+                "warning": "只读连接执行失败，已降级为输出探查 SQL，未获取字段或数据",
+                "sql": display_sql,
             }
 
     if action == "profile":
@@ -325,9 +376,7 @@ def probe_database(
             f"  AND {date_column or '<date_column>'} <  '{probe_end or '<PROBE_END>'}';"
         )
     else:
-        sql = DIALECT_SQL_BANK[d][action]
-        if schema:
-            sql = sql.replace("<DB_NAME>", schema).replace("<DB_SCHEMA>", schema)
+        sql = display_sql
 
     return {
         "mode": "degraded_sql",
@@ -336,6 +385,85 @@ def probe_database(
         "note": "未配置 FR_READONLY_DSN 或未指定 schema，已降级返回只读探查 SQL（零凭据落盘）",
         "sql": sql,
     }
+
+
+DBX_SOURCES = ("db19c", "oracle2", "dameng")
+DBX_HINT = ("请调用 DBX 的 mcp__dbx__schema_columns，传 source、owner、table。"
+            "DBX 不可用时停止，不可用本地演示库替代。")
+
+
+def check_columns(table, source="FRDemo", owner=None):
+    if not table.strip():
+        raise InputIssue("table 需要非空表名")
+    source = source.lower().strip()
+    if source in ("frdemo", "sqlite"):
+        if owner is not None:
+            raise InputIssue("本地查列仅需 table。指定 owner 时请同时指定外部 source")
+    elif source in (*DBX_SOURCES, *DIALECT_SQL_BANK):
+        if not owner:
+            raise InputIssue("外部查列必须提供 owner 和 table")
+        _external_identifier(owner)
+        _external_identifier(table)
+    else:
+        raise InputIssue("未知 source。本地用 FRDemo，已配置的只读连接用实际方言。" + DBX_HINT)
+
+
+def fr_schema_columns(table: str, source: str = "FRDemo", owner: str | None = None) -> dict:
+    """只读查字段名及类型。本地 FRDemo 只传 table。外部只读 DSN 传 source=oracle/mysql/postgresql/sqlserver 和 owner。
+    db19c/oracle2/dameng 属于 DBX，直接调用 mcp__dbx__schema_columns。未取得数据时 ok=false，绝不回退本地库。"""
+    check_columns(table, source, owner)
+    source = source.lower().strip()
+    if source in DBX_SOURCES:
+        return dict(ok=False, mode="external_tool_required", source=source, next_action=DBX_HINT,
+                    next_tool="mcp__dbx__schema_columns",
+                    arguments=dict(source=source, owner=owner, table=table))
+    local = source in ("frdemo", "sqlite")
+    result = probe_database(dialect="sqlite" if local else source, action="columns", schema=owner, table=table)
+    if result["mode"] == "degraded_sql":
+        return dict(result, ok=False, source=source, table=table, owner=owner,
+                    next_action="尚未取得字段。请核对 FR_READONLY_DSN、驱动、方言及权限。仅返回参考 SQL。")
+    columns = []
+    for row in result["rows"]:
+        lower = {k.lower(): v for k, v in row.items()}
+        columns.append(dict(name=lower["name" if local else "column_name"],
+                            type=lower["type" if local else "data_type"]))
+    response = dict(ok=bool(columns), mode=result["mode"], source="FRDemo" if local else source,
+                    table=result.get("table", table), owner=owner, count=len(columns), columns=columns,
+                    truncated=result.get("truncated", False))
+    if not columns:
+        response["next_action"] = "未读取到字段，请核对 owner、表名、大小写和可见权限。"
+    return response
+
+
+def check_distinct(table, column, limit=20):
+    if not table.strip() or not column.strip():
+        raise InputIssue("table、column 必须为非空名称")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise InputIssue("limit 需为 1–50 的整数")
+
+
+def fr_db_distinct(table: str, column: str, limit: int = 20) -> dict:
+    """仅本地 FRDemo，先 fr_schema_columns 查字段。传 table、column，不传 action、type。返回非空值去重排序，limit 1–50。"""
+    check_distinct(table, column, limit)
+    path = Settings.load().demo_db
+    with contextlib.closing(_connect_sqlite_ro(path)) as conn:
+        table = _local_table(conn, table)
+        fields = conn.execute("SELECT name, type FROM pragma_table_info(?) WHERE name=? COLLATE NOCASE",
+                              (table, column)).fetchall()
+        if len(fields) != 1:
+            raise InputIssue("column 不存在，请先用 fr_schema_columns(table=表名) 确认真实字段名")
+        name, kind = fields[0]
+        if "BLOB" in kind.upper() or re.search(r"(?i)password|passwd|pwd|secret|token|cookie|密码|密钥", name):
+            raise InputIssue("不返回二进制或凭据字段的值")
+        col = _quote_ident(name)
+        query = (f"SELECT DISTINCT {col} FROM {_quote_ident(table)} WHERE {col} IS NOT NULL "
+                 f"ORDER BY {col} LIMIT ?")
+        values = [r[0] for r in conn.execute(query, (limit + 1,))]
+        if any(isinstance(v, bytes) or (isinstance(v, str) and len(v) > 2048) for v in values):
+            raise InputIssue("字段含二进制或过长内容，未返回值")
+    mode = "hsqldb_snapshot_sqlite_readonly" if path.suffix.lower() == ".script" else "sqlite_readonly"
+    return dict(ok=True, mode=mode, db_file=path.name, table=table, column=name,
+                values=values[:limit], count=min(len(values), limit), truncated=len(values) > limit)
 
 
 def _substitute_test_params(sql: str, params: dict[str, Any] | None) -> str:

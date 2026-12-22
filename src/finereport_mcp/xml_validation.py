@@ -8,7 +8,7 @@ from .config import to_viewlet_relpath
 from .gates import run_frm_gate, run_js_gate, run_sql_gate
 
 
-def validate_xml_info(info, target, cfg, verbose=False):
+def validate_xml_info(info, target, cfg, verbose=False, *, enforce_simplicity=False):
     def _compact_gate(rep: dict[str, Any]) -> dict[str, Any]:
         if verbose:
             return rep
@@ -57,8 +57,26 @@ def validate_xml_info(info, target, cfg, verbose=False):
     writeback_ok = writeback is None or writeback["passed"]
     passed = writeback_ok and bool(info["hygiene"]["healthy"]) and bool(xml_sem["passed"]) and all_sql_ok and all_js_ok and frm_ok
 
-    if passed:
-        next_action = "静态审计全部通过，请调用 fr_preview_check(format='csv') 进行实时数据与公式体检"
+    business = {key: info[key] for key in ("param_linkage", "grid_logic", "sql_simplicity", "pagination",
+                                         "param_expressions") if key in info}
+    # The explicit quality audit is strict. Reusing inherited SQL while editing a
+    # widget or exporting a file is allowed. New SQL is checked at the MCP boundary.
+    failed = [key for key, result in business.items() if not result["passed"]
+              and (key not in ("sql_simplicity","pagination","param_expressions") or enforce_simplicity)
+              and (key != "param_expressions" or result["fail_count"])]
+    if passed and failed:
+        passed = False
+        next_action = "请修复静态检查问题 " + "、".join(failed) + "。未执行数据场景或在线预览。"
+        if "pagination" in failed:
+            next_action += "请用 fr_check_pagination 传入展开数，检查尺寸和可用纸幅。"
+        if "param_expressions" in failed:
+            next_action += "请用 fr_check_param_expressions 定位数据集和参数。"
+    elif passed and business.get("pagination",{}).get("warn_count"):
+        next_action = "请用 fr_check_pagination 核对展开后分页，FRDemo 交叉表用 fr_check_crosstab 检查交叉格是否需要求和。"
+    elif passed and business.get("param_linkage", {}).get("links"):
+        next_action = "静态检查通过，请核对警告并用 fr_test_param_scenarios 测试 FRDemo，再用 fr_preview_verify 核对 CSV"
+    elif passed:
+        next_action = "静态检查通过，请核对警告并调用 fr_preview_check(format='csv') 进行实时数据与公式体检"
     elif not xml_sem["passed"]:
         next_action = f"存在 XML 语义错误（{xml_sem['issues'][0]['code']}）：{xml_sem['issues'][0].get('fix_hint', '')}"
     elif not writeback_ok:
@@ -72,7 +90,12 @@ def validate_xml_info(info, target, cfg, verbose=False):
     else:
         next_action = "存在文件卫生或 FRM 门禁问题，请按 issues 提示修复后复检"
 
+    if business.get("sql_simplicity",{}).get("missing_reasons"):
+        next_action = next_action.rstrip("。") + "。已有 CASE 缺少保留理由，改写前请按 sql_simplicity.cases 逐项核对帆软原生替代方案。"
     return {
+        **business,
+        "preview": "not_verified",
+        "scenario_status": "not_run",
         "passed": passed,
         "viewlet": to_viewlet_relpath(target, cfg),
         "template_kind": info["template_kind"],

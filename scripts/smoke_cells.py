@@ -138,7 +138,7 @@ async def exercise(folder):
         init = await client.initialize()
         tools = {t.name for t in (await client.list_tools()).tools}
         uris = {str(x.uri) for x in (await client.list_resources()).resources}
-        assert init.serverInfo.version == '1.0.0' and len(tools)==155 and EXPECTED <= tools
+        assert init.serverInfo.version == '1.1.0' and len(tools)==179 and EXPECTED <= tools
         assert uris == {'finereport://env/datasources','finereport://templates/catalog', 'finereport://online/templates',
                         'finereport://online/connections', 'finereport://online/datasets'}
         print(init.serverInfo.version, len(tools), 'tools', len(uris), 'resources')

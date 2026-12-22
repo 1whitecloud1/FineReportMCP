@@ -115,7 +115,8 @@ def _validate_candidate(root, target, cfg):
         raise ValueError(info["error"])
     report = validate_xml_info(info, target, cfg)
     # No generated path or real preview claim before publication.
-    validation = {key:report[key] for key in ("passed","hygiene","xml_semantics","sql_gates","js_gates")}
+    validation = {key:report[key] for key in ("passed","hygiene","xml_semantics","sql_gates","js_gates",
+                  "grid_logic","param_linkage","sql_simplicity","pagination","param_expressions") if key in report}
     if report.get("writeback") and not report["writeback"]["passed"]:
         validation["writeback"]=report["writeback"]
     validation.update(preview="not_verified", param_consistency=report["param_consistency"], status="passed" if report["passed"] else "blocked")

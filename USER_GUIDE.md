@@ -1,8 +1,12 @@
-# FineReport MCP 1.0.0 实战使用教程
+# FineReport MCP 1.1.0 实战使用教程
+
+DSH 和 Codex 请先阅读[独立部署与迁移](docs/DEPLOYMENT.md)。传统图形向导可用于下列其他客户端。
 
 > 本机增强版用于 Windows、Codex、CPT 与 FVS，请优先查看 [本机快速使用指南](LOCAL_GUIDE.md)。本页保留上游其他客户端的配置参考。
 
 这份教程面向每天要写报表、改口径、调参数、查报错的真实开发场景，带你从挂载 MCP 到日常跑通整个开发闭环。
+
+可直接说“先查本地 FRDemo 的 STSCORE 字段，再对 CLASSNO 去重。开始制作报表前用 fr_tool_help 预检参数。”详见[工具使用与纠错指南](TOOL_GUIDE.md)。
 
 ---
 
@@ -10,7 +14,7 @@
 
 ## 先用这三句话检查新功能
 
-1. “查 `fr_env_status`。分别告诉我版本、静态检查、原生读回、可用在线权限。不要请求线上业务数据。”应看到 155 工具、5 资源。`not_verified` 不是通过。
+1. “查 `fr_env_status`。分别告诉我版本、静态检查、原生读回、可用在线权限。不要请求线上业务数据。”本机源码版应看到 179 工具、5 资源。可再要求“从本地官方教程查 SUMIFS 的语法和示例，给出原文链接”。见[检索与更新](DOCS_GUIDE.md)。
 2. “只读检查 月报.cpt 的分页、手机参数顺序和子报表引用。先预检，把前两行设为重复表头，不改桌面控件；报告哈希和未确认引用，不要发布到平台。”明确输出文件名并确认版本后再另存。遇到 `P002` 重新读源文件。
 3. “探查获准目录里 预算.xlsx 的 预算明细 工作表；列名重复或空白就停止。把它作为内置快照放入一份新报表，不建实时链接，不发起真实提交。”详见[快照导入](DATASETS_GUIDE.md)。
 
@@ -50,13 +54,13 @@
 
 > 逐张表列出“主明细.cpt”的连接名、目标表、提交顺序、字段匹配和参数。用我提供的离线表结构检查主明细键。先预检，不执行任何提交。若有缺字段、缺键或未声明参数，直接指出哪张表哪一项。
 
-看清 `changed` 与静态校验后，再要求使用同一个源哈希和新目标路径另存。不能仅凭保存成功判断图表外观或真实提交结果。参考[图表参数](CHARTS_GUIDE.md)、[填报配置](WRITEBACK_GUIDE.md)与[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+看清 `changed` 与静态校验后，再要求使用同一个源哈希和新目标路径另存。不能仅凭保存成功判断图表外观或真实提交结果。参考[图表参数](CHARTS_GUIDE.md)、[填报配置](WRITEBACK_GUIDE.md)与[验收记录](CPT_CONFIG_0.11.0.md)。
 
 ## 2. 快速开始（图形界面 / 双击免敲命令）
 
 ### 方式 A：使用本地构建的 `FineReport-MCP.exe`（最简单，免装 Python）
 
-1. 在本次交付的 `dist/v1-0-0-hf1-standalone` 中找到 `FineReport-MCP.exe`，放到你顺手的工具目录（例如 `D:\Tools\FineReport-MCP\`）。
+1. 在本次交付的 `dist/v1-1-0` 中找到 `FineReport-MCP.exe`，放到你顺手的工具目录（例如 `D:\Tools\FineReport-MCP\`）。
 2. **直接双击 `FineReport-MCP.exe`** 打开中文图形配置窗口：
    - 点击第一行「浏览...」选中你的 FineReport 安装目录（界面会自动填充 `reportlets` 和 `FRDemo.db` 路径并标绿验证）；
    - 如果平台开了登录校验，填入账号和密码（可选）；
@@ -69,7 +73,7 @@
 如果你从 GitHub 下载或克隆了源码（且电脑上有 Python 3.10+）：
 
 1. 直接**双击仓库根目录的 `setup.cmd`**（不会遇到 PowerShell 权限报错）；
-2. 它会自动建好 `.local/venv-1.0`、装好依赖，随后直接弹出**可视化配置窗口**；
+2. 它会自动建好 `.local/venv-1.1`、装好依赖，随后直接弹出**可视化配置窗口**；
 3. 按上面同样步骤浏览选择 FineReport 目录并点击 **「一键保存并挂载」** 即可。
 
 ### 方式 C：命令行脚本 / 手动配置（适合终端或 macOS / Linux）
@@ -161,7 +165,7 @@ finereport-mcp-setup --doctor        # 仅做环境体检，不改文件
 }
 ```
 
-> **Windows 路径提醒**：JSON 字符串里的反斜杠须双写（如 `D:\\envs\\fr-mcp\\python.exe`）或改用正斜杠 `/`；加上 `FR_MCP_ENV_FILE` 后，无论你在哪个工作区开新对话，MCP 都能稳定读取同一份 `.env` 里的 FineReport 路径。刷新后在工具列表看到 `fr_env_status` 并核实 `mcp_version=1.0.0`，才算连到本版。
+> **Windows 路径提醒**：JSON 字符串里的反斜杠须双写（如 `D:\\envs\\fr-mcp\\python.exe`）或改用正斜杠 `/`；加上 `FR_MCP_ENV_FILE` 后，无论你在哪个工作区开新对话，MCP 都能稳定读取同一份 `.env` 里的 FineReport 路径。刷新后在工具列表看到 `fr_env_status` 并核实 `mcp_version=1.1.0`，才算连到本版。
 
 ### 挂载后第一句验收 + 常见启动报错排查
 

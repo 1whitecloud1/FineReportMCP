@@ -8,7 +8,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-import venv
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -18,8 +17,9 @@ from finereport_mcp import __version__
 
 
 def files():
-    for name in ("LICENSE", "README.md", "pyproject.toml", "run_mcp.py", "FineReport-MCP.spec",
-                 "scripts/CheckNativeStructure.java", "scripts/CheckNativeValidation.java",
+    for name in ("LICENSE", "README.md", "pyproject.toml", "uv.lock", "run_mcp.py", "FineReport-MCP.spec",
+                 "scripts/Launcher.cs", "docs/DEPLOYMENT.md",
+                 "scripts/CheckNativeStructure.java", "scripts/CheckNativeValidation.java", "scripts/sync_docs.py",
                  "setup.sh", "setup.cmd", "setup.ps1", ".env.example", "CHANGELOG.md"):
         yield ROOT / name
     for pattern in ("*_GUIDE.md", "COMPATIBILITY_1.0.0.md", "RELEASE_1.0.0.md", "src/finereport_mcp/**/*.py", "src/finereport_mcp/api_contract.json"):
@@ -74,12 +74,13 @@ def build(label, exe, no_wheel):
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("FR_", "PYTHONPATH"))}
         env.update(PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONDONTWRITEBYTECODE="1")
 
+        env["UV_PROJECT_ENVIRONMENT"] = str(dest / "builder")
         def run(*args):
-            subprocess.run([sys.executable, "-B", "-X", "utf8", "-m", *args],
-                           cwd=work, check=True, env=env)
+            subprocess.run(["uv", *args], cwd=work, check=True, env=env)
 
-        run("pip", "--isolated", "wheel", "--no-deps", "--no-cache-dir", "--retries", "1",
-            "--wheel-dir", str(dest), ".")
+        run("sync", "--locked", "--all-extras", "--python", sys.executable)
+        builder = dest/"builder"/("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+        run("build", "--wheel", "--python", builder, "--no-build-isolation", "--out-dir", str(dest))
         wheel, = dest.glob("*.whl")
         with ZipFile(wheel) as z:
             assert any(n.endswith("/api_contract.json") for n in z.namelist())
@@ -90,11 +91,9 @@ def build(label, exe, no_wheel):
         if exe:
             if sys.platform != "win32":
                 raise RuntimeError("Windows EXE requires a Windows build host")
-            from release_env import install, isolated, run_clean
+            from release_env import isolated, run_clean
             profile, env = isolated(dest)
             python = dest / "builder" / "Scripts" / "python.exe"
-            venv.EnvBuilder(with_pip=True).create(python.parents[1])
-            install(python, env, wheel, "pyinstaller>=6.12,<7", "sqlalchemy>=2,<3", "pymysql>=1.1,<2")
             env.update(PYINSTALLER_CONFIG_DIR=str(profile / "pyinstaller"))
             run_clean([python, "-B", "-X", "utf8", "-m", "PyInstaller", "--noconfirm",
                        "--log-level", "WARN", "--distpath", dest, "FineReport-MCP.spec"], work, env,

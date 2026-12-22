@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -120,6 +120,44 @@
         "widgets"
       ]
     },
+    "fr_audit_precision": {
+      "input_sha256": "facffe31831a8a90d2640840f7ebdc8ea74b438021685c3bdaf39ce2e864d240",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "absolute_delta",
+        "actual_total",
+        "added_fields",
+        "dataset",
+        "delta",
+        "excess_precision_rows",
+        "expected_total",
+        "fail_count",
+        "halfway_rows",
+        "input_scale",
+        "issues",
+        "keys",
+        "mismatch_count",
+        "mode",
+        "next_action",
+        "param_expressions",
+        "parameters",
+        "passed",
+        "preview",
+        "round_after_sum",
+        "rounding",
+        "rows",
+        "samples",
+        "scale",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
+      ]
+    },
     "fr_batch_export": {
       "input_sha256": "352eaa4d629b0fcc391c8d306fa3449f4c175e5dfb30c1a0b4847044ee78e56c",
       "stability": "experimental",
@@ -165,6 +203,7 @@
         "next_action",
         "ok",
         "output_viewlet",
+        "pagination",
         "schema_version",
         "semantics",
         "style_count",
@@ -189,6 +228,31 @@
         "warnings"
       ]
     },
+    "fr_check_crosstab": {
+      "input_sha256": "99a4ecec62619c28a80c9aa036fb59a883be3ca0649671bdbed66967b0999d86",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "aggregation",
+        "columns",
+        "intersections",
+        "issues",
+        "max_records_per_intersection",
+        "multiple_records",
+        "next_action",
+        "pagination",
+        "passed",
+        "preview",
+        "records",
+        "rows",
+        "schema_version",
+        "scope",
+        "source_sha256",
+        "source_viewlet",
+        "status"
+      ]
+    },
     "fr_check_dataset_dependencies": {
       "input_sha256": "83c82d2bd3bbec1477a8848ac31c6a2b7ee491177f8de0a646e06439d0cc5513",
       "stability": "stable",
@@ -201,6 +265,29 @@
         "unused_candidates",
         "viewlet",
         "warnings"
+      ]
+    },
+    "fr_check_dictionary_quality": {
+      "input_sha256": "27e5386cc8fd901d8e5c0c07b6bf940bb269b0ce9ee6cc6a15d41dd683f41a1f",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "dictionaries",
+        "fail_count",
+        "issues",
+        "mode",
+        "next_action",
+        "param_expressions",
+        "parameters",
+        "passed",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
       ]
     },
     "fr_check_online_connection": {
@@ -219,6 +306,54 @@
         "schema_version",
         "source",
         "status"
+      ]
+    },
+    "fr_check_pagination": {
+      "input_sha256": "e208fcf038b9633c568b8a8c5a1596ed634b95d7b14e8c12db06cbc5e17f4785",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "estimated_pages",
+        "fail_count",
+        "horizontal",
+        "incomplete",
+        "issues",
+        "paper",
+        "passed",
+        "preview",
+        "schema_version",
+        "scope",
+        "sheet",
+        "source_sha256",
+        "source_viewlet",
+        "vertical",
+        "warn_count",
+        "web_pagination"
+      ]
+    },
+    "fr_check_param_expressions": {
+      "input_sha256": "e03cc3975be4244946b23d08365f67d47296d8eb02e1eb616ea7f63300a0f4cc",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "checked",
+        "fail_count",
+        "issues",
+        "mode",
+        "modeled_nested_in",
+        "next_action",
+        "param_expressions",
+        "parameters",
+        "passed",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
       ]
     },
     "fr_clear_range": {
@@ -281,6 +416,50 @@
         "status",
         "totals",
         "truncated"
+      ]
+    },
+    "fr_compare_layout": {
+      "input_sha256": "4b52a7e24fdf3f46096c17e73eee50fefb25b30f41e6b179b4401c93e7d25727",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "counts",
+        "difference_count",
+        "differences",
+        "matched",
+        "ok",
+        "preview",
+        "reference_sha256",
+        "reference_sheet",
+        "reference_viewlet",
+        "schema_version",
+        "scope",
+        "sheet",
+        "source_sha256",
+        "source_viewlet",
+        "tolerance_pct",
+        "truncated"
+      ]
+    },
+    "fr_convert_units": {
+      "input_sha256": "5b03353d8a766bcd888ae718bb9bd61c8d11e548dc9f146634464133fa58e209",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "ch",
+        "cm",
+        "dpi",
+        "font_exact",
+        "font_raw",
+        "fu",
+        "in",
+        "mm",
+        "ok",
+        "pt",
+        "px",
+        "schema_version"
       ]
     },
     "fr_copy_dataset": {
@@ -449,6 +628,23 @@
         "source_sha256",
         "source_viewlet",
         "warnings"
+      ]
+    },
+    "fr_db_distinct": {
+      "input_sha256": "61f02eab712d6ba46ca08aedb7163efb295b48d7832722df254a676ac8c60eb7",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "column",
+        "count",
+        "db_file",
+        "mode",
+        "ok",
+        "schema_version",
+        "table",
+        "truncated",
+        "values"
       ]
     },
     "fr_db_dry_run": {
@@ -705,6 +901,7 @@
         "hygiene",
         "ok",
         "output_viewlet",
+        "pagination",
         "schema_version",
         "semantics",
         "source_viewlet",
@@ -1368,14 +1565,19 @@
         "charts",
         "datasets",
         "file",
+        "grid_logic",
         "hygiene",
         "js_events",
+        "pagination",
         "param_consistency",
+        "param_expressions",
+        "param_linkage",
         "referenced_server_datasets",
         "release_version",
         "root_tag",
         "schema_version",
         "sheets",
+        "sql_simplicity",
         "template_kind",
         "template_params",
         "viewlet",
@@ -1395,6 +1597,7 @@
         "buttons",
         "listeners",
         "ok",
+        "page_checks",
         "schema_version",
         "sheets",
         "source_sha256",
@@ -1428,6 +1631,23 @@
         "datasets",
         "schema_version",
         "viewlet"
+      ]
+    },
+    "fr_list_doc_categories": {
+      "input_sha256": "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "categories",
+        "error",
+        "failed",
+        "indexed",
+        "last_checked",
+        "next_action",
+        "ok",
+        "schema_version",
+        "source"
       ]
     },
     "fr_list_float_elements": {
@@ -2081,6 +2301,29 @@
         "viewlet"
       ]
     },
+    "fr_preview_verify": {
+      "input_sha256": "d6d300ed4f0fcb07480d1d97d8cbe09b69d9e02d7552d80c86f401fc1d20f157",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "columns",
+        "fail_count",
+        "issues",
+        "next_action",
+        "non_empty_rows",
+        "passed",
+        "preview",
+        "requires_login",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count",
+        "warnings"
+      ]
+    },
     "fr_probe_file_dataset": {
       "input_sha256": "5f2275c75713f717e26054d8c7d7e64c016aed8f2baf8978f5b97f8d65c4db4f",
       "stability": "stable",
@@ -2100,6 +2343,68 @@
         "schema_version",
         "sheets",
         "status"
+      ]
+    },
+    "fr_read_doc": {
+      "input_sha256": "11287f88dbb4b66bb1a534d06988240fb13aa8ca9bbcff81dc760916e8dc9cb8",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "category",
+        "doc_id",
+        "error",
+        "length",
+        "markdown",
+        "next_action",
+        "next_offset",
+        "offset",
+        "ok",
+        "path",
+        "schema_version",
+        "sha256",
+        "title",
+        "updated",
+        "url"
+      ]
+    },
+    "fr_reconcile_reports": {
+      "input_sha256": "1bfd1538d388a971a48cf1b8677074bddb6ec062d27ebaead3abeea9a0313467",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "absolute_delta",
+        "aggregate",
+        "amount_mismatches",
+        "dataset",
+        "delta",
+        "fail_count",
+        "issues",
+        "keys",
+        "mode",
+        "next_action",
+        "param_expressions",
+        "parameters",
+        "passed",
+        "preview",
+        "reference",
+        "reference_dataset",
+        "reference_keys",
+        "reference_only",
+        "reference_sha256",
+        "reference_viewlet",
+        "rounding",
+        "samples",
+        "scale",
+        "schema_version",
+        "source",
+        "source_only",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
       ]
     },
     "fr_rename_dataset": {
@@ -2176,6 +2481,61 @@
         "schema_version",
         "source",
         "status"
+      ]
+    },
+    "fr_schema_columns": {
+      "input_sha256": "14ddd6ab1dee12a66e32d08b7ed4c2e05a07b3b27120594be87bc1d58a817ae1",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "action",
+        "arguments",
+        "columns",
+        "count",
+        "dialect",
+        "mode",
+        "next_action",
+        "next_tool",
+        "note",
+        "ok",
+        "owner",
+        "schema_version",
+        "source",
+        "sql",
+        "table",
+        "truncated",
+        "warning"
+      ]
+    },
+    "fr_search_docs": {
+      "input_sha256": "16e41bd3a356316a7f27693cbe3475072545b5e05b922eb3cd1c53769fabf3e3",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "error",
+        "next_action",
+        "next_offset",
+        "ok",
+        "results",
+        "schema_version",
+        "total"
+      ]
+    },
+    "fr_search_functions": {
+      "input_sha256": "c31fb2ad0de4f9e3d1b6afbc169be95b7df79c4bd4dc31041638080e41210a5a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "error",
+        "next_action",
+        "next_offset",
+        "ok",
+        "results",
+        "schema_version",
+        "total"
       ]
     },
     "fr_search_templates": {
@@ -2704,6 +3064,32 @@
         "warnings"
       ]
     },
+    "fr_set_production_pagination": {
+      "input_sha256": "7cb049d161b4ff3cfb07edc9f42efd3a7b1839f0cf2e2e758d65126bbc4c37dd",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "schema_version",
+        "settings",
+        "sheet",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
     "fr_set_report_columns": {
       "input_sha256": "d0e304ed2a8c7b09f4baff7d75b6660e61fb6c0769ee35ac075fc00ce9c18762",
       "stability": "stable",
@@ -2891,6 +3277,32 @@
         "writeback"
       ]
     },
+    "fr_set_writeback_page": {
+      "input_sha256": "f5404fbd6aeb5e40f36afd788ce845fad06a3dac8cab52ac1a32f8737ab1b264",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "schema_version",
+        "settings",
+        "sheet",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
     "fr_set_writeback_type": {
       "input_sha256": "79d680aa0ca386575ce2bc9bfeeff160d9b27cceae4e4dfbb18039f5de8ea573",
       "stability": "stable",
@@ -2927,6 +3339,55 @@
         "status"
       ]
     },
+    "fr_test_param_scenarios": {
+      "input_sha256": "895b76828169bd98344838ee7531de589b5f481314c99ac1f4e287250d1f446c",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "child",
+        "dataset",
+        "events",
+        "fail_count",
+        "issues",
+        "mode",
+        "multi",
+        "next_action",
+        "param_expressions",
+        "parent",
+        "parent_count",
+        "passed",
+        "preview",
+        "sampled",
+        "scenarios",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "tested_parents",
+        "truncated",
+        "warn_count"
+      ]
+    },
+    "fr_tool_help": {
+      "input_sha256": "9c3ff850e93a4c2a7dc7878714c288038ce251d94133596910fee228bf5dbb0d",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "description",
+        "error",
+        "example",
+        "input_schema",
+        "matches",
+        "next_action",
+        "ok",
+        "schema_version",
+        "scope",
+        "tool",
+        "valid"
+      ]
+    },
     "fr_update_dataset": {
       "input_sha256": "1fb64a7e9b9333f244f324cb6df75290aad8b5fcd4f646adca71673180caa4b1",
       "stability": "stable",
@@ -2941,6 +3402,26 @@
         "source_sha256",
         "source_viewlet",
         "warnings"
+      ]
+    },
+    "fr_update_docs": {
+      "input_sha256": "f17f1db260793af393eb9c1abae72d768660ded221e1e4c350b67ea01fd45516",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "attempted",
+        "changed",
+        "error",
+        "errors",
+        "indexed",
+        "next_action",
+        "ok",
+        "remaining",
+        "schema_version",
+        "skipped",
+        "stopped",
+        "unchanged"
       ]
     },
     "fr_upsert_param": {
@@ -3014,6 +3495,28 @@
         "warnings"
       ]
     },
+    "fr_validate_grid_logic": {
+      "input_sha256": "c249e2aece5a9f4f6ccb1ee5f5744f23b89cb6e4c3b5f84f3a0934599e589d7d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bindings",
+        "data_cells",
+        "fail_count",
+        "grids",
+        "issues",
+        "next_action",
+        "passed",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
+      ]
+    },
     "fr_validate_native": {
       "input_sha256": "cf632bdad0e4afef1976b3d07b479a230c1f7f105ffb17937662fd0cb4f10b6c",
       "stability": "experimental",
@@ -3031,6 +3534,75 @@
         "status"
       ]
     },
+    "fr_validate_param_linkage": {
+      "input_sha256": "ff190f5a157b85a5dc67c8097091e3ec2e16b933011a4e7011fc2629c1d528a7",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "applicable",
+        "auto_submit",
+        "dictionaries",
+        "fail_count",
+        "issues",
+        "links",
+        "next_action",
+        "param_expressions",
+        "passed",
+        "preview",
+        "return_formats",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
+      ]
+    },
+    "fr_validate_requirements": {
+      "input_sha256": "ef7c9c22017d4ffb8e1459245d2508ab687622a9067efa8a4a47e68841e23bfd",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "fail_count",
+        "issues",
+        "missing",
+        "next_action",
+        "passed",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
+      ]
+    },
+    "fr_validate_sql_simplicity": {
+      "input_sha256": "e03cc3975be4244946b23d08365f67d47296d8eb02e1eb616ea7f63300a0f4cc",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "case_count",
+        "cases",
+        "cases_truncated",
+        "checked",
+        "fail_count",
+        "issues",
+        "missing_reasons",
+        "next_action",
+        "passed",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "truncated",
+        "warn_count"
+      ]
+    },
     "fr_validate_template": {
       "input_sha256": "d3322c572f2ca287558b8aab5861492b81e68c7c48fefc369d9ca6c4256a906c",
       "stability": "stable",
@@ -3040,6 +3612,7 @@
         "entries",
         "format",
         "frm_gate",
+        "grid_logic",
         "hygiene",
         "index",
         "js_gates",
@@ -3047,13 +3620,18 @@
         "js_review",
         "next_action",
         "pages",
+        "pagination",
         "param_consistency",
+        "param_expressions",
+        "param_linkage",
         "passed",
         "preview",
+        "scenario_status",
         "schema_version",
         "sql_gates",
         "sql_passed",
         "sql_review",
+        "sql_simplicity",
         "status",
         "structure_passed",
         "template_kind",
@@ -3077,6 +3655,7 @@
         "issues",
         "listeners",
         "ok",
+        "page_checks",
         "passed",
         "preview",
         "schema_version",

@@ -59,5 +59,5 @@
 
 复制重建页面、组件、层级、模型和事件 ID，复制所需私有 `.chart/.ec/.cpt` 文件。公共图片保留共享，未触及的成员按原内容保留。源文件始终不变。含 `precomputeAttributes.json` 的大屏不会重算缓存，需在设计器检查预计算；脚本中的不透明引用不会被盲目替换。
 
-路径冲突 `P001`、源变动 `P002`、ID 冲突 `F001`、事件或资源关系冲突 `F002`、语义/门禁/回读失败 `V001`；失败不写目标。`structure_passed=true` 与 `sql_passed=false` 或 `js_passed=false` 可同时出现，这意味着结构回读成功但不能另存。`preview=not_verified` 表示未在授权环境登录验收画面，不代表插件渲染通过。见[兼容矩阵](COMPATIBILITY_1.0.0.md)。
+路径冲突 `P001`、源变动 `P002`、ID 冲突 `F001`、事件或资源关系冲突 `F002`、语义/门禁/回读失败 `V001`；失败不写目标。`structure_passed=true` 与 `sql_passed=false` 或 `js_passed=false` 可同时出现，这意味着结构回读成功但不能另存。`preview=not_verified` 表示未在授权环境登录验收画面，不代表插件渲染通过。见[本机验证记录](STRUCTURE_0.14.0.md)。
 

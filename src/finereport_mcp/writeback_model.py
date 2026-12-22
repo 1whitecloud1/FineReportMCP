@@ -166,6 +166,31 @@ def inspect_sheet(report,index,override=None):
             'submitters':submits,'validators':checks,'unknown_nodes':unknown}
 
 
+def page_checks(root):
+    """Preflight explicit button hotkeys only. Do not assume platform cursor bindings."""
+    shortcuts,conflicts = {},set()
+    for w in root.findall('ReportWebAttr/WebWriteContent//Widget')+root.findall('Report/CellElementList/C/Widget'):
+        shortcut = ''.join(text(w,'Hotkeys').upper().split())
+        if not shortcut:
+            continue
+        if shortcut in shortcuts:
+            conflicts.add(shortcut)
+        shortcuts[shortcut] = shortcuts.get(shortcut,0)+1
+    targets = []
+    for sheet in root.findall('Report'):
+        cells = sheet.findall('CellElementList/C')
+        active = {(c.get('c'),c.get('r')) for c in cells if c.find('Expand[@dir="0"]') is not None}
+        for c in cells:
+            for widget in c.findall('Widget'):
+                if widget.get('class','').split('.')[-1] not in ('AppendRowButton','DeleteRowButton'):
+                    continue
+                fixed = widget.find('FixCell')
+                if fixed is None or (fixed.get('col'),fixed.get('row')) not in active:
+                    targets.append(dict(sheet=sheet.get('name'),coord=coord_of(c)))
+    return dict(explicit_shortcuts=sum(shortcuts.values()),conflicting_shortcuts=len(conflicts),
+                cursor_shortcuts='not_verified',unverified_row_targets=targets[:30])
+
+
 def controls(root):
     buttons=[]
     listeners=[]
@@ -178,7 +203,7 @@ def controls(root):
         event=n.get('event','')
         if re.search(r'submit|writeback|verify',event,re.I):
             listeners.append({'event':event,'has_script':n.find('JavaScript') is not None})
-    return dict(buttons=buttons,listeners=listeners)
+    return dict(buttons=buttons,listeners=listeners,page_checks=page_checks(root))
 
 
 def inspect(root, sheet=None):
