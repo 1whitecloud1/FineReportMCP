@@ -31,8 +31,6 @@ exports/
 *.cpt
 *.frm
 *.fvs
-!tests/fixtures/sample.cpt
-!tests/fixtures/sample.frm
 *截图*.jpg
 *截图*.png
 *.xlsx
@@ -41,3 +39,13 @@ exports/
 knowledge/
 audits/
 exercises/
+
+# Private manuals and local test projects stay out of the public source tree.
+*.[mM][dD]
+!/README.md
+/tests/
+/scripts/check_cpt_release.py
+/scripts/build_hf1_local.py
+/scripts/smoke_cells.py
+/scripts/smoke_release.py
+/scripts/smoke_structure.py

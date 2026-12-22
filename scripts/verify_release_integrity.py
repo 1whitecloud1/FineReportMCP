@@ -29,7 +29,9 @@ def verify(folder, check_sums=False):
         info = json.loads(z.read("src/finereport_mcp/api_contract.json"))
         assert info["version"] == __version__ and info["schema_version"] == "1.0.0"
         assert not info["platform_write"] and len(info["tools"]) == 179 and len(info["resources"]) == 5
-        table = z.read("README.md").decode("utf8").split("## 工具清单")[1].split("## 其他客户端")[0]
+        assert [n for n in z.namelist() if n.lower().endswith(".md")] == ["README.md"]
+        assert not any(n.startswith("tests/") for n in z.namelist())
+        table = z.read("README.md").decode("utf8").split("## 工具清单")[1].split("</details>")[0]
         assert sorted(re.findall(r"fr_\w+", table)) == sorted(info["tools"])
         assert sorted(re.findall(r"finereport://[\w/]+", table)) == sorted(info["resources"])
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())

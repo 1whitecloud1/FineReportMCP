@@ -18,11 +18,11 @@ from finereport_mcp import __version__
 
 def files():
     for name in ("LICENSE", "README.md", "pyproject.toml", "uv.lock", "run_mcp.py", "FineReport-MCP.spec",
-                 "scripts/Launcher.cs", "docs/DEPLOYMENT.md",
+                 "scripts/Launcher.cs",
                  "scripts/CheckNativeStructure.java", "scripts/CheckNativeValidation.java", "scripts/sync_docs.py",
-                 "setup.sh", "setup.cmd", "setup.ps1", ".env.example", "CHANGELOG.md"):
+                 "setup.sh", "setup.cmd", "setup.ps1", ".env.example"):
         yield ROOT / name
-    for pattern in ("*_GUIDE.md", "COMPATIBILITY_1.0.0.md", "RELEASE_1.0.0.md", "src/finereport_mcp/**/*.py", "src/finereport_mcp/api_contract.json"):
+    for pattern in ("src/finereport_mcp/**/*.py", "src/finereport_mcp/api_contract.json"):
         yield from ROOT.glob(pattern)
 
 
