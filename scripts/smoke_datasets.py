@@ -42,7 +42,7 @@ async def exercise(folder, command=sys.executable, args=None):
     called = set()
     async with stdio_client(params) as (r,w), ClientSession(r,w) as client:
         init = await client.initialize()
-        assert init.serverInfo.version == '1.1.0', init.serverInfo
+        assert init.serverInfo.version == '1.1.1', init.serverInfo
         tools = {t.name for t in (await client.list_tools()).tools}
         assert len(tools) == 179 and EXPECTED <= tools
         assert len((await client.list_resources()).resources) == 5

@@ -39,11 +39,18 @@ class Review:
                     issues=self.issues, truncated=self.failed + self.warnings > len(self.issues), **fields)
 
 
-def simplicity(queries, *, candidate=False):
+def simplicity(queries, *, candidate=False, databases=None):
+    from .validators.query_review import review_query
+    field_checks = {}
     review = Review()
     cases = []
     total = missing = 0
     for name, sql in queries.items():
+        local = (databases or {}).get(name, "FRDemo" if candidate else "").strip().casefold() == "frdemo"
+        code, detail = review_query(sql, local=local)
+        field_checks[name] = code or detail
+        if code:
+            review.add(code, detail, dataset=name, warn=not candidate)
         issue = simple_sql_issue(sql)
         if issue:
             review.add('S14', issue, dataset=name)
@@ -59,7 +66,7 @@ def simplicity(queries, *, candidate=False):
                 review.add('S16',missing_reason(finding),warn=not candidate,dataset=name,
                            case_index=finding['index'],line=finding['line'],category=finding['category'],
                            tools=finding['tools'])
-    return review.result(checked=len(queries),case_count=total,missing_reasons=missing,
+    return review.result(checked=len(queries),field_checks=field_checks,case_count=total,missing_reasons=missing,
                          cases=cases,cases_truncated=total>len(cases))
 
 
@@ -73,6 +80,7 @@ def _fields(query):
 class Panel:
     def __init__(self, root):
         self.tables = {t.get('name'): t for t in root.findall('TableDataMap/TableData') if t.get('name')}
+        self.databases = {n: text(t, "Connection/DatabaseName") or "" for n, t in self.tables.items()}
         self.sql = {n: text(t, 'Query') for n, t in self.tables.items() if text(t, 'Query')}
         self.params = {n: set(_extract_sql_params(strip_comments(q))) for n, q in self.sql.items()}
         self.widgets = {}
@@ -292,5 +300,5 @@ def audit(root):
     from .param_scenarios import expressions
     panel = Panel(root)
     return dict(param_linkage=linkage(panel), grid_logic=grid_logic(root, panel),
-                sql_simplicity=simplicity(panel.sql), pagination=audit_pagination(root),
+                sql_simplicity=simplicity(panel.sql, databases=panel.databases), pagination=audit_pagination(root),
                 param_expressions=expressions(panel.sql,panel))

@@ -123,7 +123,7 @@ def _condition(spec, depth=0):
 
 def _highlight(doc, name, spec):
     keys(spec, {'when','actions'}, '条件属性')
-    actions = normalize_style(spec.get('actions'))
+    actions = normalize_style(spec.get('actions'), conditional=True)
     keys(actions, {'fg', 'bg', 'font', 'size', 'bold', 'italic', 'row_height', 'column_width',
                    'hide_row', 'hide_column', 'border', 'border_color'}, '条件动作')
     n = XML.Element('Highlight', {'class':PREFIX + 'DefaultHighlight'})

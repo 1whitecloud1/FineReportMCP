@@ -1,0 +1,100 @@
+"""Describe the nested JSON accepted by the CPT codecs in tools/list and fr_tool_help."""
+from .grid_units import ALIGN_MAP, VALIGN_MAP, PAPERS
+
+OPS = ("set_cell", "merge", "unmerge", "set_dimensions", "set_page_layout",
+       "set_chart", "insert_column", "attach_highlight", "attach_hyperlink")
+STRING = {"type": "string"}
+BOOL = {"type": "boolean"}
+
+
+def _object(props, **kw):
+    return {"type": "object", "properties": props, **kw}
+
+
+def _array(item):
+    return {"type": "array", "items": item}
+
+
+def _alignment(values, description):
+    # The implementation also accepts case-insensitive names and legacy numeric codes.
+    return {"anyOf": [{"type": "string", "pattern": "^\\s*(" + "|".join(
+        "".join("[" + ch + ch.upper() + "]" for ch in v) for v in values) + ")\\s*$"},
+                      {"type": "integer", "enum": sorted(set(values.values()))}],
+            "description": description, "examples": list(values)}
+
+
+def _style(mode):
+    color = {"type": ["string", "integer"], "description": "#RRGGBB 或原生整数颜色"}
+    props = dict(font=STRING, size={"type": ["string", "integer"], "description": "原生整数或 15pt、16px"},
+                 font_size_pt={"type": "number", "description": "磅，与 size 二选一"},
+                 align=_alignment(ALIGN_MAP, "left/center/right。默认请省略，不传 default"),
+                 valign=_alignment(dict(VALIGN_MAP, center=0), "top/middle/bottom，center 等同 middle"),
+                 bold=BOOL, underline=BOOL, border=BOOL, fg=color, border_color=color,
+                 bg={"anyOf": [color, {"type": "null"}]}, format={"type": ["string", "null"]})
+    if mode != "edit":
+        edge = _object(dict(style={"type": "integer", "minimum": 0, "maximum": 13}, color=color),
+                       additionalProperties=False)
+        props["borders"] = _object(dict.fromkeys(("top", "bottom", "left", "right"), edge),
+                                   additionalProperties=False)
+    if mode == "patch":
+        props.update(italic=BOOL, date_format=STRING)
+    return _object(props, additionalProperties=False)
+
+
+def _cell(mode):
+    fields = dict(coord={"type": "string", "description": "A1 或 A1:G2，也可传从零开始的 c、r"},
+                  style=_style(mode), ds_col={"type": ["string", "object"], "description": "ds1.CLASSNO 或含 ds、col 的对象"},
+                  mode={"enum": ["list", "group", "summary"]},
+                  aggregation={"enum": ["sum", "count", "average", "min", "max"], "description": "仅用于 summary"},
+                  expand={"description": "vertical/horizontal/none"}, formula=STRING,
+                  diagonal_header={"type": "object", "description": "原生斜线表头，传 labels 数组，可选 backslash"})
+    fields.update(dict.fromkeys(("c", "r", "cs", "rs", "style_idx", "text", "left_parent", "top_parent",
+                                 "highlights", "hyperlinks", "widget"), {}))
+    if mode == "build":
+        fields.update(dataset=STRING, column=STRING)
+    return fields
+
+
+def _page():
+    return dict(paper={"enum": list(PAPERS)}, orientation={"enum": ["portrait", "landscape"]},
+                paper_width={}, paper_height={}, margins_mm=_object(dict.fromkeys(
+                    ("top", "bottom", "left", "right"), {"type": "number"})))
+
+
+def _spec():
+    param = _object(dict(name=STRING, default={}), required=["name"], additionalProperties=False)
+    dataset = _object(dict(name=STRING, sql=STRING, kind={"const": "sql"}, database_name=STRING,
+                           params={"anyOf": [_array({"anyOf": [STRING, param]}), {"type": "null"}]},
+                           allow_placeholders=BOOL), required=["name", "sql"], additionalProperties=False)
+    fields = dict(datasets=_array(dataset), cells=_array(_object(_cell("build"), additionalProperties=False)),
+                  page={"anyOf": [_object(_page()), {"type": "null"}]},
+                  sheet_name=STRING, charts=_array({"type": "object"}), param_panel={}, header_tree={},
+                  col_widths={"description": '例如 {"A":"90px"}'}, row_heights={"description": '例如 {"3":"18pt"}'})
+    return _object(fields, additionalProperties=False)
+
+
+def describe(name, schema):
+    props = schema["properties"]
+    if "output_viewlet" in props:
+        optional = "output_viewlet" not in schema.get("required", [])
+        props["output_viewlet"]["description"] = "reportlets 下未占用的相对路径，禁止覆盖源文件或已有文件。" + (
+            "省略时自动另存新版本。" if optional else "必填。")
+    if name in ("fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style"):
+        props["dry_run"]["description"] = "true 走完整生成与校验流程，跳过发布文件，默认 false"
+    if name == "fr_build_cpt":
+        props["spec"] = {"anyOf": [_spec(), STRING], "description": "报表对象或等价的 JSON 对象字符串"}
+    elif name == "fr_edit_cpt_grid":
+        op = dict(_cell("edit"), **_page(), op={"enum": list(OPS)}, sheet=STRING, block={"type": "integer"},
+                  col_widths={}, row_heights={}, freeze={}, repeat_rows={}, repeat_cols={})
+        props["operations"] = {"anyOf": [_array(_object(op, required=["op"])), STRING],
+                               "description": "非空操作数组或同结构 JSON 字符串。merge 用 coord 如 A1:G2"}
+    elif name == "fr_set_cell_style":
+        props["style"] = _style("patch")
+    elif name == "fr_tool_help":
+        props["tool"]["description"] = "必填。传目标工具名，如 fr_build_cpt"
+        props["arguments"]["description"] = "可选。传目标工具的完整参数对象，外层仍须提供 tool"
+    elif name == "fr_db_probe":
+        props["action"]["description"] = "tables/columns/indexes/relations/profile。查去重值用 fr_db_distinct(table,column)"
+    elif name == "fr_db_dry_run":
+        props["sql"]["description"] = "单条只读查询。先查 fr_schema_columns，检验子查询输出及一对多汇总粒度"
+        props["limit"]["description"] = "返回 1 到 50 行，默认 20，超出范围自动截断"

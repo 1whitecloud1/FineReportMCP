@@ -4,7 +4,7 @@
 
 ## Windows 安装
 
-[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.1.0/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
+[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.1.1/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
 
 ```powershell
 .\FineReport-MCP.exe init

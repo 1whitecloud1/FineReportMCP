@@ -68,7 +68,7 @@ async def exercise(work,exe):
     print('MCP stdio:',command,' '.join(args),flush=True)
     async with stdio_client(config) as streams, ClientSession(*streams) as client:
         info=await client.initialize()
-        assert info.serverInfo.version=='1.1.0'
+        assert info.serverInfo.version=='1.1.1'
         tools=(await client.list_tools()).tools
         assert len(tools)==179
         print('Catalog OK:',len(tools),info.serverInfo.version,flush=True)

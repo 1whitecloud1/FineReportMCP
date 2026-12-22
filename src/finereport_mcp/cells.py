@@ -133,7 +133,7 @@ def _style_info(s):
                 border={n.tag: dict(n.attrib, color=attrs(n, 'color/FineColor').get('color')) for n in s.findall('Border/*')})
 
 
-def patch_style(doc, c, spec):
+def validate_style(spec):
     spec = normalize_style(spec)
     allowed = {'font', 'size', 'align', 'valign', 'bold', 'italic', 'underline', 'fg', 'bg', 'border',
                'border_color', 'format', 'borders', 'date_format'}
@@ -156,6 +156,14 @@ def patch_style(doc, c, spec):
         number(spec['size'], 1, 6000, integer=True)
     if 'format' in spec and 'date_format' in spec:
         raise ValueError('数字格式与日期格式不能同时设置')
+    if 'date_format' in spec:
+        named(spec['date_format'], '日期格式')
+    _style_xml({k: v for k, v in spec.items() if k not in ('italic', 'date_format')})
+    return spec
+
+
+def patch_style(doc, c, spec):
+    spec = validate_style(spec)
     # Work on a private copy of the selected style. Reuse the existing grid style codec.
     original = doc.style(c.get('s')) if c.get('s') is not None else parse_xml(_style_xml({})[1])
     reg = StyleRegistry([XML.tostring(original, encoding='unicode', with_tail=False)])
@@ -186,12 +194,12 @@ def patch_style(doc, c, spec):
 
 
 def fr_set_cell_style(viewlet: str, coord: str, style: dict[str, Any], sheet: str | None = None,
-                      block: int = 0, output_viewlet: str | None = None) -> dict:
-    """另存 CPT 单元格样式。支持 font,font_size_pt(磅) 或 size(原生整数每磅 8 单位，或 "15pt"),bold,italic,underline,align,valign,fg,bg,format,date_format,
+                      block: int = 0, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """另存 CPT 单元格样式。align 用 left/center/right，valign 用 top/middle/bottom，兼容 center。dry_run=true 校验但不写文件。。支持 font,font_size_pt(磅) 或 size(原生整数每磅 8 单位，或 "15pt"),bold,italic,underline,align,valign,fg,bg,format,date_format,
     border,border_color,borders。如 {"bold":true,"borders":{"bottom":{"style":1,"color":"#336699"}}}。"""
     doc = CPT(viewlet, sheet, block)
     c = doc.cell(coord, True)
-    return doc.save(output_viewlet, coord=coord_of(c), style=patch_style(doc, c, style))
+    return doc.save(output_viewlet, dry_run=dry_run, coord=coord_of(c), style=patch_style(doc, c, style))
 
 
 def _display(c):

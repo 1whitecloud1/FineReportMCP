@@ -162,7 +162,7 @@ class CPT:
         table.append(deepcopy(style))
         return str(index)
 
-    def save(self, output_viewlet, **result):
+    def save(self, output_viewlet, *, dry_run=False, **result):
         output = (next_version_viewlet(self.rel, self.cfg.reportlets_dir) if output_viewlet is None
                   else named(output_viewlet, '输出路径'))
         dst = resolve_viewlet_path(output, self.cfg)
@@ -181,7 +181,10 @@ class CPT:
         if (resolve_viewlet_path(self.rel, self.cfg, must_exist=True) != self.src
                 or self.src.read_bytes() != self.raw):
             return dict(ok=False, status='blocked', code='P002', error='单元格操作期间源模板已发生变化')
-        publish(dst, data)
+        if dry_run:
+            result.update(dry_run=True, bytes_written=0)
+        else:
+            publish(dst, data)
         return dict(ok=True, source_viewlet=self.rel, output_viewlet=to_viewlet_relpath(dst, self.cfg),
                     sheet=self.sheet, block=self.block, warnings=list(dict.fromkeys(self.warnings)), **result)
 

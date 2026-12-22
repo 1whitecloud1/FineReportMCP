@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "finereport-mcp"
-version = "1.1.0"
+version = "1.1.1"
 description = "FineReport 11.x MCP Server：模板解析、新建报表、参数同步、内置门禁校验、只读库探查、图形配置与独立 EXE"
 readme = "README.md"
 license = {text = "MIT"}
@@ -22,6 +22,7 @@ classifiers = [
 dependencies = [
   "fastmcp==3.4.15",
   "jsonschema>=4.22,<5",
+  "sqlglot>=28,<29",
   "lxml>=5,<7",
   "openpyxl>=3.1.5,<4",
   "xlrd>=2.0.2,<3",

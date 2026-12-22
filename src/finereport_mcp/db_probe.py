@@ -476,6 +476,29 @@ def _substitute_test_params(sql: str, params: dict[str, Any] | None) -> str:
     return out
 
 
+def prepare_dry_sql(sql, params=None):
+    try:
+        return assert_readonly(_substitute_test_params(sql, params))
+    except ValueError:
+        raise InputIssue("sql 仅允许单条只读查询，请检查占位符和参数") from None
+
+
+def _limited_select(cleaned, limit):
+    return f"SELECT * FROM (\n{cleaned}\n) AS _fr_dry LIMIT {max(1, min(int(limit), 50))}"
+
+
+def check_dry_plan(cleaned, limit):
+    """Compile the same statement as dry_run_sql, without evaluating result rows."""
+    from .validators.query_review import database_error
+    try:
+        with contextlib.closing(_connect_sqlite_ro(Settings.load().demo_db)) as conn:
+            conn.execute("EXPLAIN " + _limited_select(cleaned, limit))
+    except sqlite3.Error as exc:
+        raise InputIssue(database_error(exc)) from None
+    except (OSError, ValueError):
+        raise InputIssue("P001 请检查 FR_DEMO_DB 或 FR_HOME 的本地库配置") from None
+
+
 def dry_run_sql(
     sql: str,
     *,
@@ -487,12 +510,11 @@ def dry_run_sql(
     """在只读库试跑 SELECT/WITH SQL（强制限制返回 <= 50 行）。"""
     cfg = settings or Settings.load()
     safe_limit = max(1, min(int(limit), 50))
-    rendered = _substitute_test_params(sql, params)
-    cleaned = assert_readonly(rendered)
+    cleaned = prepare_dry_sql(sql, params)
 
     d = dialect.lower().strip()
     if d == "sqlite":
-        wrapped = f"SELECT * FROM (\n{cleaned}\n) AS _fr_dry LIMIT {safe_limit}"
+        wrapped = _limited_select(cleaned, safe_limit)
         t0 = time.perf_counter()
         with contextlib.closing(_connect_sqlite_ro(cfg.demo_db)) as conn:
             conn.row_factory = sqlite3.Row
@@ -513,23 +535,28 @@ def dry_run_sql(
     if not cfg.readonly_dsn:
         raise ValueError("外部方言试跑需要配置环境变量 FR_READONLY_DSN")
     from sqlalchemy import create_engine, text as sa_text
+    from sqlalchemy.exc import SQLAlchemyError
 
     if d == "sqlserver":
         wrapped = f"SELECT TOP ({safe_limit}) * FROM (\n{cleaned}\n) AS _fr_dry"
     elif d == "oracle":
         wrapped = f"SELECT * FROM (\n{cleaned}\n) FETCH FIRST {safe_limit} ROWS ONLY"
     else:
-        wrapped = f"SELECT * FROM (\n{cleaned}\n) AS _fr_dry LIMIT {safe_limit}"
+        wrapped = _limited_select(cleaned, safe_limit)
 
     t0 = time.perf_counter()
-    engine = create_engine(cfg.readonly_dsn)
+    engine = None
     try:
+        engine = create_engine(cfg.readonly_dsn)
         with engine.connect() as conn:
             res = conn.execute(sa_text(wrapped))
             rows = [dict(r._mapping) for r in res.fetchmany(safe_limit)]
             cols = list(res.keys())
+    except SQLAlchemyError:
+        raise InputIssue("D003 外部只读查询失败，请核对连接、表权限、字段和方言。外部库未使用 FRDemo 代替") from None
     finally:
-        engine.dispose()
+        if engine is not None:
+            engine.dispose()
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     return {
         "mode": "sqlalchemy_readonly",

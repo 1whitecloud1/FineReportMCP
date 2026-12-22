@@ -560,7 +560,7 @@ def _safe_cdata_payload(payload: str) -> str:
     return payload.replace("]]>", "]]]]><![CDATA[>")
 
 
-def _write_lf_utf8(dst: Path, text: str) -> dict[str, Any]:
+def _write_lf_utf8(dst: Path, text: str, *, dry_run=False) -> dict[str, Any]:
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     hygiene = check_hygiene(normalized.encode("utf-8"), normalized)
     if not hygiene["xml_valid"]:
@@ -569,7 +569,8 @@ def _write_lf_utf8(dst: Path, text: str) -> dict[str, Any]:
         raise ValueError(f"改写后文件卫生校验失败: {hygiene}")
 
     from .storage import publish
-    publish(dst, normalized.encode("utf-8"))
+    if not dry_run:
+        publish(dst, normalized.encode("utf-8"))
     return hygiene
 
 

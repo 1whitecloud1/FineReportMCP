@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-FineReport MCP 1.1.0 Windows 一键安装与配置脚本。
+FineReport MCP 1.1.1 Windows 一键安装与配置脚本。
 用法：
   .\setup.ps1
   .\setup.ps1 -WithDb

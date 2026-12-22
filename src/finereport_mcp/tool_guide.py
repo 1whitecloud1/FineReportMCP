@@ -1,6 +1,7 @@
 """Discover registered MCP tools and validate proposed calls without invoking them."""
 from __future__ import annotations
 
+from copy import deepcopy
 from difflib import get_close_matches
 import re
 
@@ -8,6 +9,9 @@ from jsonschema import Draft202012Validator
 
 from .db_probe import DBX_HINT, DBX_SOURCES, check_columns, check_distinct, check_probe
 from .input_checks import InputIssue
+from .validators.query_review import review_query
+from .declarations import describe, OPS
+from .config import Settings, resolve_viewlet_path
 from .storage import bounded_json
 from .validators.native_sql import case_review, missing_reason
 from .validators.sql_validator import simple_sql_issue
@@ -33,6 +37,7 @@ SQL_WRITERS = {
 }
 
 EXAMPLES = {
+    "fr_set_cell_style": {"viewlet": "example.cpt", "coord": "A1", "style": {"valign": "middle"}, "dry_run": True},
     "fr_convert_units": {"value":15,"unit":"pt"},
     "fr_check_pagination": {"viewlet":"example.cpt","column_counts":{"C":5},"row_counts":{"4":9},
                             "require_single_width":True},
@@ -75,9 +80,12 @@ EXAMPLES = {
 }
 # Populated from the FastMCP Tool objects at registration, not a second schema list.
 CATALOG = {}
+BASE = {}
 
 
 def remember(tool):
+    BASE[tool.name] = Draft202012Validator(deepcopy(tool.parameters))
+    describe(tool.name, tool.parameters)
     CATALOG[tool.name] = (tool.description, Draft202012Validator(tool.parameters))
 
 
@@ -95,22 +103,36 @@ def _dbx_request(data):
     return str(data.get("source", "")).lower().strip() in DBX_SOURCES
 
 
+def _connection(data):
+    """Use an existing CPT dataset's own connection if an update inherits it."""
+    viewlet = data.get("viewlet")
+    if not viewlet or not viewlet.lower().endswith(".cpt"):
+        return None
+    try:
+        from .cpt_changes import source
+        root = source(viewlet)[3]
+        return next((t.findtext("Connection/DatabaseName") for t in root.findall("TableDataMap/TableData")
+                     if t.get("name") == data.get("dataset_name")), None)
+    except (ValueError, OSError, SyntaxError):
+        return None
+
+
 def _submitted_sql(name, data):
     """Only inspect SQL supplied for writing, never inherited queries or embedded data."""
     if name == "fr_create_cpt_from_sql":
-        yield "sql", data.get("sql")
+        yield "sql", data.get("sql"), data.get("database_name", "FRDemo")
     elif name == "fr_patch_dataset_sql":
-        yield "new_sql", data.get("new_sql")
+        yield "new_sql", data.get("new_sql"), data.get("database_name") or _connection(data)
     elif name in ("fr_create_dataset", "fr_update_dataset"):
         key = "spec" if name == "fr_create_dataset" else "changes"
         if isinstance(data.get(key), dict):
-            yield key + ".sql", data[key].get("sql")
+            yield key + ".sql", data[key].get("sql"), data[key].get("database_name") or ("FRDemo" if key == "spec" else _connection(data))
     elif name == "fr_build_cpt":
         spec = data["spec"]
         if isinstance(spec, dict) and isinstance(spec.get("datasets"), list):
             for i, ds in enumerate(spec["datasets"]):
                 if isinstance(ds, dict):
-                    yield f"spec.datasets[{i}].sql", ds.get("sql")
+                    yield f"spec.datasets[{i}].sql", ds.get("sql"), ds.get("database_name", "FRDemo")
     elif name in ("fr_build_fvs", "fr_edit_fvs"):
         ops = data.get("operations")
         if isinstance(ops, str):
@@ -121,12 +143,12 @@ def _submitted_sql(name, data):
         if isinstance(ops, list):
             for i, op in enumerate(ops):
                 if isinstance(op, dict) and op.get("op") == "set_dataset":
-                    yield f"operations[{i}].sql", op.get("sql")
+                    yield f"operations[{i}].sql", op.get("sql"), op.get("database_name")
     elif name == "fr_apply_changeset":
         for i, step in enumerate(data["steps"]):
             if step.get("tool") in ("fr_create_dataset", "fr_update_dataset") and isinstance(step.get("args"), dict):
-                for path, sql in _submitted_sql(step["tool"], step["args"]):
-                    yield f"steps[{i}].args.{path}", sql
+                for path, sql, db in _submitted_sql(step["tool"], dict(step["args"], viewlet=data.get("viewlet"))):
+                    yield f"steps[{i}].args.{path}", sql, db
 
 
 def _hint(name, data):
@@ -139,13 +161,60 @@ def _hint(name, data):
             return "查列可用 fr_schema_columns。fr_db_probe 的 action 可选 tables、columns、indexes、relations、profile"
     if name == "fr_build_cpt":
         return "请核对 spec.datasets[].params 参数数组及 spec.cells[].coord、ds_col、style"
-    if "viewlet" in data or "output_viewlet" in data:
-        return "用 fr_search_templates 核对相对路径与扩展名，CPT 用 fr_inspect_grid，FVS 用 fr_inspect_fvs"
+    if name == "fr_tool_help":
+        args = data.get("arguments")
+        if isinstance(args, dict) and "spec" in args and "output_viewlet" in args:
+            return '把原参数放在 arguments，外层补上 "tool":"fr_build_cpt"'
+        return '例如 {"tool":"fr_set_cell_style"}。预检时再加 arguments'
+    if name == "fr_set_cell_style":
+        return "核对 coord、sheet 和 style，align 用 left/center/right，valign 用 top/middle/bottom"
+    if name == "fr_edit_cpt_grid":
+        return "请核对 operations[].op、coord、sheet 与源模板结构，可先 dry_run=true"
+    if name == "fr_db_dry_run":
+        return "请传单条只读 SELECT 或 WITH，检查 params 和 dialect，外部数据库需配置只读连接"
     return "请核对参数类型和字段名"
 
 
-def diagnose(name, data, *, preflight=False):
-    """Return only safe, actionable validation hints. Never invoke a tool or touch a database."""
+def _target_issue(name, data, schema):
+    key = "target_viewlet" if name == "fr_clone_template" else "output_viewlet"
+    dest = data.get(key)
+    if dest is None:
+        return None
+    advice = "请改用未占用的新路径"
+    if key not in schema.get("required", []):
+        advice += "，或省略 output_viewlet 自动另存新版本"
+    source = data.get("viewlet") or data.get("source_viewlet")
+    cfg = Settings.load()
+    try:
+        if cfg.reportlets_dir:
+            dst = resolve_viewlet_path(dest, cfg)
+            if source and dst == resolve_viewlet_path(source, cfg):
+                return f"P001 {key} 与源模板相同，拒绝覆盖。{advice}"
+            if dst.exists():
+                return f"P001 {key} 目标已存在，拒绝覆盖。{advice}"
+        elif source and source.replace(chr(92), "/").casefold() == dest.replace(chr(92), "/").casefold():
+            return f"P001 {key} 与源模板相同，拒绝覆盖。{advice}"
+    except (OSError, ValueError):
+        return f"P001 请检查源文件与 {key}，使用 reportlets 下的相对路径及合法扩展名"
+    return None
+
+
+def _nested_error(error):
+    while error.context:
+        error = max(error.context, key=lambda e: (len(e.absolute_path), e.validator != "type"))
+    path = "".join(f"[{k}]" if isinstance(k, int) else "." + _field_names([k]) for k in error.absolute_path)
+    if error.validator == "additionalProperties":
+        allowed = error.schema.get("properties", {})
+        return f"{path[1:]} 存在未声明字段，可用 " + "、".join(allowed)
+    if error.validator == "enum":
+        return f"{path[1:]} 可选 " + "、".join(map(str, error.validator_value))
+    if error.validator == "type":
+        return f"{path[1:]} 需要 {error.validator_value}"
+    return f"{path[1:]} 与字段声明不符，请核对类型和可选值"
+
+
+def diagnose(name, data, *, preflight=False, checks=None):
+    """Shared validation for help and invocation. Never run a submitted query or publish files."""
     _, validator = CATALOG[name]
     schema = validator.schema
     props = schema["properties"]
@@ -170,7 +239,7 @@ def diagnose(name, data, *, preflight=False):
         elif value is not None and "boolean" in types and types <= {"boolean", "null"} and type(value) is not bool:
             problems.append(f"{key} 需要 boolean 布尔值")
     if not problems:
-        error = next(validator.iter_errors(data), None)
+        error = next(BASE[name].iter_errors(data), None)
         if error is not None:
             key = next(iter(error.path), None)
             if key in props:
@@ -209,8 +278,8 @@ def diagnose(name, data, *, preflight=False):
                 return "row_cells 用 1 至 12 个行维度坐标，另传 column_cell、value_cell。坐标如 A4，不可重复"
             if data.get("expected_aggregation","sum") not in ("sum","average","min","max","count"):
                 return "expected_aggregation 支持 sum、average、min、max、count"
-        if name == "fr_edit_cpt_grid" and preflight:
-            from .grid_engine import check_layout_op
+        if name == "fr_edit_cpt_grid":
+            from .grid_engine import check_layout_op, coord_hint
             ops = data["operations"]
             if isinstance(ops,str):
                 try:
@@ -219,16 +288,29 @@ def diagnose(name, data, *, preflight=False):
                     return "operations 请传数组或合法的 JSON 数组字符串"
             if not isinstance(ops,list) or not ops:
                 return "operations 应为非空操作数组"
+            data = dict(data, operations=ops)
             for i, op in enumerate(ops):
                 if not isinstance(op,dict) or not isinstance(op.get("op"), str):
                     return f"operations[{i}] 需要带 op 的对象"
+                if op["op"] not in OPS:
+                    return f"operations[{i}].op 可选 " + "、".join(OPS)
                 try:
-                    check_layout_op(op,preflight=True)
+                    check_layout_op(op, preflight=True)
                 except InputIssue as exc:
-                    return f"operations[{i}] {exc}"
+                    return f"operations[{i}].{exc}" + coord_hint(op)
         if name == "fr_set_cell_style":
-            from .grid_units import normalize_style
-            normalize_style(data["style"])
+            from .cells import validate_style
+            from .grid_engine import coord_hint, parse_a1
+            try:
+                parse_a1(data["coord"])
+            except (ValueError, TypeError):
+                return "coord 应为单个单元格坐标，如 A1"
+            try:
+                validate_style(data["style"])
+            except InputIssue as exc:
+                return str(exc) + coord_hint(data)
+            except (ValueError, TypeError, AttributeError):
+                return "style 请检查字体、颜色、格式及单边边框" + coord_hint(data)
         if name in ("fr_validate_param_linkage", "fr_test_param_scenarios"):
             parent, child = data.get("parent"), data.get("child")
             if (parent is None) != (child is None) or parent is not None and (not parent or not child or parent == child):
@@ -264,14 +346,27 @@ def diagnose(name, data, *, preflight=False):
                     spec = bounded_json(spec)
                 except (TypeError, ValueError, RecursionError):
                     return "spec 请传 JSON 对象或合法的 JSON 对象字符串"
-            if preflight:
-                from .grid_engine import check_build_shape
-                check_build_shape(spec)
+            from .grid_engine import check_build_shape
+            check_build_shape(spec)
             if not data["output_viewlet"].lower().endswith(".cpt"):
                 return "output_viewlet 应为以 .cpt 结尾的相对路径"
             data = dict(data, spec=spec)
+        if name == "fr_db_dry_run":
+            from .db_probe import prepare_dry_sql, check_dry_plan
+            sql = data["sql"]
+            cleaned = prepare_dry_sql(sql, data.get("params"))
+            local = data.get("dialect", "sqlite").strip().lower() == "sqlite"
+            code, detail = review_query(sql, local=local)
+            if checks is not None:
+                checks["sql"] = code or detail
+            if code:
+                return f"{code} sql，{detail}"
+            if preflight and local and "${" not in cleaned:
+                check_dry_plan(cleaned, data.get("limit", 20))
+            if not local and not Settings.load().readonly_dsn:
+                return "D003 外部方言试跑需配置 FR_READONLY_DSN，未连接外部数据库"
         if name in SQL_WRITERS:
-            for path, sql in _submitted_sql(name, data):
+            for path, sql, db in _submitted_sql(name, data):
                 if isinstance(sql, str) and (issue := simple_sql_issue(sql)):
                     return f"字段 {path} 的查询过于复杂。{issue}"
                 if isinstance(sql, str) and "${" in sql:
@@ -285,6 +380,25 @@ def diagnose(name, data, *, preflight=False):
                         if not finding["reason_provided"]:
                             fvs = name in ('fr_build_fvs','fr_edit_fvs') or str(data.get('viewlet','')).lower().endswith('.fvs')
                             return f"字段 {path}，" + missing_reason(finding, fvs=fvs)
+                    code, detail = review_query(sql, local=str(db).strip().casefold() == "frdemo")
+                    if checks is not None:
+                        checks[path] = code or detail
+                    if code:
+                        return f"{code} {path}，{detail}"
+        error = next(validator.iter_errors(data), None)
+        if error is not None:
+            return _nested_error(error)
+        if issue := _target_issue(name, data, schema):
+            return issue
+        if name in ("fr_edit_cpt_grid", "fr_set_cell_style"):
+            cfg = Settings.load()
+            if cfg.reportlets_dir:
+                try:
+                    source = resolve_viewlet_path(data["viewlet"], cfg, must_exist=True)
+                except (FileNotFoundError, OSError, ValueError):
+                    return "P001 viewlet 源模板不存在或相对路径无效，请用 fr_search_templates 核对文件及扩展名"
+                if source.suffix.lower() != ".cpt" or not (data.get("output_viewlet") or ".cpt").lower().endswith(".cpt"):
+                    return "P001 viewlet 和 output_viewlet 须为 .cpt 模板"
         viewlet = data.get("viewlet")
         if isinstance(viewlet, str):
             if "fvs" in name and viewlet.lower().endswith(".cpt"):
@@ -293,6 +407,8 @@ def diagnose(name, data, *, preflight=False):
                 return "当前是 FVS 看板，使用 fr_inspect_fvs 或 fr_edit_fvs"
     except InputIssue as exc:
         return str(exc)
+    except (TypeError, KeyError, ValueError, RecursionError, OverflowError):
+        return _hint(name, data)
     return None
 
 
@@ -301,11 +417,38 @@ def _suggest(name):
 
 
 def error_message(name, reason):
+    if reason.startswith(("P001 ", "S17 ", "S18 ", "D003 ")):
+        code, detail = reason.split(" ", 1)
+        return f"{code} {name}，{detail}"
     return f'V001 unexpected input: {name}，{reason}。可调用 fr_tool_help({{"tool":"{name}"}}) 查看声明'
 
 
+def _trial(name, arguments):
+    """Only allow implementations with a verified no-publish branch."""
+    from . import server, cells
+    implementations = {"fr_build_cpt": server.fr_build_cpt, "fr_edit_cpt_grid": server.fr_edit_cpt_grid,
+                       "fr_set_cell_style": cells.fr_set_cell_style}
+    try:
+        outcome = implementations[name](**dict(arguments, dry_run=True))
+    except InputIssue as exc:
+        return str(exc)
+    except (FileNotFoundError, FileExistsError, OSError):
+        return "P001 请核对源模板、目标是否已被占用以及目录权限"
+    except (TypeError, KeyError, IndexError, AttributeError, ValueError, OverflowError, RecursionError):
+        return _hint(name, arguments)
+    if outcome.get("ok"):
+        return None
+    if outcome.get("blocked_by_gate"):
+        issues = outcome.get("gate", {}).get("issues", [])
+        codes = [i["code"] for i in issues if i.get("level") == "FAIL" and re.fullmatch(r"[A-Z]\d{1,4}", str(i.get("code")))]
+        return "spec.datasets SQL 门禁未通过 " + "、".join(codes) + "，请用 dry_run=true 查看失败项"
+    if outcome.get("blocked_by_semantics"):
+        return "模板语义检查未通过，请用 dry_run=true 检查单元格重叠、父格与绑定"
+    return "模板试跑被阻止，请用 dry_run=true 查看检查结果"
+
+
 def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
-    """查真实工具名、说明、参数 Schema 和常用示例。tool 传 fr_ 名称或关键词。可选 arguments 仅静态检查参数，不读库、不生成文件、不调用目标工具。"""
+    """查真实工具名、说明、参数 Schema 和常用示例。tool 传 fr_ 名称或关键词。可选 arguments 预检参数、输出冲突及可解析 SQL，可读取本地字段元数据。支持试跑的 CPT 操作会在内存验证。不会执行用户查询或写文件。"""
     name = tool.strip().removeprefix("mcp__finereport__")
     if not name or len(name) > 150:
         raise InputIssue("tool 需要工具名或短关键词")
@@ -319,11 +462,17 @@ def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
                     next_action="请用返回的已注册工具名查询参数，勿自行拼接工具名")
     desc, validator = CATALOG[name]
     result = dict(ok=True, tool=name, description=desc, input_schema=validator.schema,
-                  scope="静态检查参数、SQL 简洁性和 CASE 原生替代方案及保留理由。未执行目标工具、完整 SQL 门禁或数据库查询")
+                  scope="检查声明、参数、目标冲突、SQL 简洁性、CASE 理由和可解析字段。未执行查询或写入。完整模板检查请在支持的工具传 dry_run=true")
     if name in EXAMPLES:
         result["example"] = EXAMPLES[name]
     if arguments is not None:
-        reason = diagnose(name, arguments, preflight=True)
+        checks = {}
+        reason = diagnose(name, arguments, preflight=True, checks=checks)
+        if not reason and name in ("fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style") and Settings.load().reportlets_dir:
+            reason = _trial(name, arguments)
+            result["scope"] = "已用相同参数在内存试跑，未写文件。目标占用和源版本将在发布时重新检查"
+        if checks:
+            result["field_checks"] = checks
         result.update(valid=not reason, ok=not reason)
         if reason:
             result["error"] = reason

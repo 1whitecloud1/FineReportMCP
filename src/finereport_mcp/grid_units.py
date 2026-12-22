@@ -42,10 +42,41 @@ def measure(fu):
     return {key: round(fu / scale, 5) if scale != 1 else fu for key, scale in FU.items()}
 
 
-def normalize_style(spec):
+ALIGN_MAP = {"center": 0, "left": 2, "right": 4}
+VALIGN_MAP = {"middle": 0, "top": 1, "bottom": 3}
+
+
+def normalize_style(spec, *, conditional=False):
     if not isinstance(spec, dict):
         raise InputIssue('style 应为对象')
     st = dict(spec)
+    for key, values in (('align', ALIGN_MAP), ('valign', VALIGN_MAP)):
+        if key not in st:
+            continue
+        value = st[key]
+        if isinstance(value, str):
+            value = value.strip().lower()
+            if key == 'valign' and value == 'center':
+                value = 'middle'
+            if value in values:
+                st[key] = value
+                continue
+        if type(value) is int and value in values.values():
+            continue
+        choices = 'left/center/right' if key == 'align' else 'top/middle/bottom（center 等同 middle）'
+        raise InputIssue(f'style.{key} 可选 {choices}。需要默认对齐时省略该字段，不传 default')
+    for key in ('bold', 'underline', 'italic', 'border'):
+        if conditional and key == 'border':
+            continue
+        if key in st and type(st[key]) is not bool:
+            raise InputIssue(f'style.{key} 应为布尔值 true 或 false')
+    if not conditional and st.get('border') is False and 'border_color' in st:
+        raise InputIssue('style.border=false 时请省略 border_color')
+    for key in ('fg', 'bg', 'border_color'):
+        value = st.get(key)
+        if value is not None and type(value) is not int and not (
+                isinstance(value, str) and re.fullmatch(r"(?:#(?:[a-fA-F0-9]{6}|[a-fA-F0-9]{8})|-?\d+)?", value.strip())):
+            raise InputIssue(f"style.{key} 应为 #RRGGBB 或原生颜色整数")
     if 'font_size_pt' in st:
         if 'size' in st:
             raise InputIssue('style.font_size_pt 与原生 size 只能传一项')

@@ -20,7 +20,7 @@ async def main():
                                    env={'FR_BASE_URL': 'offline://not-authorized'} if offline else None)
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
         init = await session.initialize()
-        assert init.serverInfo.version == '1.1.0', init.serverInfo
+        assert init.serverInfo.version == '1.1.1', init.serverInfo
         tools = await session.list_tools()
         assert len(tools.tools) == 179
         assert len((await session.list_resources()).resources) == 5

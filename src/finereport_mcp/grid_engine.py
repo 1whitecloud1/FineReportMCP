@@ -55,8 +55,8 @@ OP_CODE_MAP = {
     "<=": "5",
 }
 
-ALIGN_MAP = {"center": 0, "left": 2, "right": 4}
-VALIGN_MAP = {"middle": 0, "top": 1, "bottom": 3}
+ALIGN_MAP = units.ALIGN_MAP
+VALIGN_MAP = units.VALIGN_MAP
 
 FORMAT_PRESETS = {
     "int": "#,##0",
@@ -416,17 +416,17 @@ def _check_cell(spec, datasets, *, editing=False):
         if 'mode' in spec or 'aggregation' in spec:
             raise InputIssue('diagonal_header 不支持 mode 或 aggregation')
     if 'style' in spec and 'style_idx' in spec:
-        raise ValueError('style 和 style_idx 只能指定一个')
+        raise InputIssue('style 和 style_idx 只能指定一个')
     if 'mode' in spec and spec['mode'] not in ('list', 'group', 'summary'):
-        raise ValueError('mode 取值为 list/group/summary')
+        raise InputIssue('mode 取值为 list/group/summary')
     if ('mode' in spec or 'aggregation' in spec) and 'ds_col' not in spec:
         if not editing or 'text' in spec or 'formula' in spec:
             raise ValueError('mode/aggregation 需要已有数据列或显式 ds_col')
     if 'aggregation' in spec:
         if not isinstance(spec['aggregation'], str) or spec['aggregation'] not in AGGREGATIONS:
-            raise ValueError('aggregation 需为 sum/count/average/min/max')
+            raise InputIssue('aggregation 需为 sum/count/average/min/max')
         if spec.get('mode') not in (None, 'summary'):
-            raise ValueError('aggregation 只适用于 summary 模式')
+            raise InputIssue('aggregation 只适用于 summary 模式')
     if str(spec.get('expand', 'none')).lower().strip() not in ('none', 'vertical', 'horizontal', 'v', 'h', '0', '1'):
         raise ValueError('expand 需为 none/vertical/horizontal')
     if 'ds_col' in spec:
@@ -865,7 +865,7 @@ def _check_build_cell(item, datasets, path):
     try:
         _check_cell(item, datasets)
     except InputIssue as exc:
-        raise InputIssue(f'{path} {exc}') from None
+        raise InputIssue(f'{path}.{exc}' + coord_hint(item)) from None
     except ValueError:
         if "ds_col" in item:
             try:
@@ -882,6 +882,13 @@ def _check_build_cell(item, datasets, path):
         raise InputIssue(f"{path} 存在无效字段。请核对 coord、text/formula/ds_col、style、expand 与父格") from None
 
 
+def coord_hint(item):
+    value = item.get("coord")
+    if isinstance(value, str) and re.fullmatch(r"[A-Za-z]{1,3}[1-9][0-9]{0,5}(:[A-Za-z]{1,3}[1-9][0-9]{0,5})?", value):
+        return f"（{value.upper()}）"
+    return ""
+
+
 def check_build_shape(spec):
     """Check proposed calls without running SQL gates or touching a template."""
     parsed = normalize_build(spec)
@@ -896,7 +903,7 @@ def check_build_shape(spec):
             try:
                 _style_xml(item["style"])
             except InputIssue as exc:
-                raise InputIssue(f"{path}.{exc}") from None
+                raise InputIssue(f"{path}.{exc}" + coord_hint(item)) from None
             except (ValueError, TypeError, AttributeError, OverflowError):
                 raise InputIssue(f"{path}.style 请核对颜色、字体、对齐和边框字段") from None
 
@@ -906,6 +913,7 @@ def build_cpt_from_spec(
     spec: dict[str, Any],
     *,
     settings: Settings | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """根据通用语义 Spec（datasets + header_tree + cells + param_panel + page）生成 FineReport 11.x .cpt。"""
     if dst.exists():
@@ -1003,7 +1011,7 @@ def build_cpt_from_spec(
                 raise InputIssue("style_idx 超出已有样式范围")
             cell_xmls.append(_build_cell_xml(item, reg))
         except InputIssue as exc:
-            raise InputIssue(f"{path}.{exc}") from None
+            raise InputIssue(f"{path}.{exc}" + coord_hint(item)) from None
         except (TypeError, ValueError, KeyError, AttributeError) as exc:
             raise InputIssue(f"{path} 请检查 coord、style 和内容。text/formula/ds_col/diagonal_header 四选一，"
                              "数据列需引用已声明的数据集，mode 为 group/list/summary") from exc
@@ -1118,12 +1126,13 @@ def build_cpt_from_spec(
         xml_text = dump_xml(book).decode('utf8')
     root_parsed = parse_xml(xml_text)
     warnings = []
-    for item in all_cell_specs:
+    for index, item in enumerate(all_cell_specs):
         if 'ds_col' not in item:
             continue
-        valid, reason = validate_binding(root_parsed, *split_binding(item['ds_col']))
+        valid, _ = validate_binding(root_parsed, *split_binding(item['ds_col']))
         if not valid:
-            raise ValueError(reason)
+            path = "spec.header_tree" if index < header_count else f"spec.cells[{index-header_count}]"
+            raise InputIssue(f"{path}.ds_col{coord_hint(item)} 未匹配数据集输出字段。请核对 SELECT 别名和数据列绑定")
         if item.get('mode') == 'summary' and 'aggregation' not in item:
             warnings.append(DEFAULT_SUM)
     semantics = check_xml_semantics(xml_text, root_parsed, reportlets_dir=cfg.reportlets_dir)
@@ -1137,11 +1146,12 @@ def build_cpt_from_spec(
 
     layout_report = audit_pagination(root_parsed)
     warnings.extend(i['detail'] for i in layout_report['issues'] if i['code'] != 'PG05')
-    hygiene = _write_lf_utf8(dst, xml_text)
+    hygiene = _write_lf_utf8(dst, xml_text, dry_run=True) if dry_run else _write_lf_utf8(dst, xml_text)
     return {
         "ok": True,
         "pagination": layout_report,
-        "bytes_written": dst.stat().st_size,
+        "bytes_written": 0 if dry_run else dst.stat().st_size,
+        "dry_run": dry_run,
         "warnings": list(dict.fromkeys(warnings)),
         "datasets": [d["name"] for d in datasets_spec],
         "cell_count": len(root_parsed.findall("Report/CellElementList/C")),
@@ -1149,7 +1159,7 @@ def build_cpt_from_spec(
         "grid_bounds": {"rows": max_row + 1, "cols": max_col + 1},
         "hygiene": hygiene,
         "semantics": semantics,
-        "next_action": "建议运行 fr_preview_check(format='csv') 校验实时计算与零异常单元格",
+        "next_action": "试跑通过，未写文件" if dry_run else "建议运行 fr_preview_check(format='csv') 校验实时计算与零异常单元格",
     }
 
 
@@ -1506,6 +1516,15 @@ def _dimensions(report, tag, updates, insert=False):
 def check_layout_op(op, *, preflight=False):
     """Only check fields independent of the source, leaving publication checks in place."""
     kind = op.get('op')
+    if preflight and kind in ("merge", "unmerge", "set_cell"):
+        try:
+            if kind != "set_cell" and not isinstance(op.get("coord"), str):
+                raise ValueError
+            _, _, cs, rs = _parse_coord_or_range(op)
+        except (ValueError, TypeError, OverflowError):
+            raise InputIssue("coord 需要 A1 坐标或 A1:G2 区域") from None
+        if kind == "merge" and cs == rs == 1:
+            raise InputIssue("coord 合并需要多格区域，如 A1:G2")
     if kind == 'set_dimensions':
         if op.keys() - {'op','sheet','block','col_widths','row_heights'} or not (op.get('col_widths') or op.get('row_heights')):
             raise InputIssue('set_dimensions 用 col_widths 或 row_heights，如 {"col_widths":{"A":"90px"}}')
@@ -1524,7 +1543,9 @@ def check_layout_op(op, *, preflight=False):
                 raise InputIssue('freeze 用 C3，repeat_rows 用 1:2，repeat_cols 用 A:B') from None
     elif kind == 'set_cell' and preflight:
         if 'style' in op:
-            units.normalize_style(op['style'])
+            if isinstance(op['style'], dict) and 'borders' in op['style']:
+                raise InputIssue("style.borders 编辑单边边框请使用 fr_set_cell_style")
+            _style_xml(op['style'])
         if 'diagonal_header' in op:
             if {'text','formula','ds_col','mode','aggregation'} & op.keys():
                 raise InputIssue('diagonal_header 不可同时设置文字、公式或数据列')
@@ -1652,7 +1673,8 @@ def _chart(root, cells, op, cfg, source, dst):
 
 
 def edit_cpt_grid(src: Path, dst: Path, operations: list[dict[str, Any]], *,
-                  settings: Settings | None = None, sheet: str | None = None) -> dict[str, Any]:
+                  settings: Settings | None = None, sheet: str | None = None,
+                  dry_run: bool = False) -> dict[str, Any]:
     """Apply all operations to one in-memory workbook before publishing a new version."""
     if src.suffix.lower() != '.cpt' or dst.suffix.lower() != '.cpt':
         raise ValueError('网格工具仅适用 CPT')
@@ -1752,7 +1774,8 @@ def edit_cpt_grid(src: Path, dst: Path, operations: list[dict[str, Any]], *,
                                              'field': 'source_modified', 'before': 'initial', 'after': 'changed'}]}
     layout_report = audit_pagination(candidate)
     column_warnings.extend(i['detail'] for i in layout_report['issues'] if i['code'] != 'PG05')
-    hygiene = _write_lf_utf8(dst, text)
-    return {'ok': True, 'applied_ops': applied, 'bytes_written': dst.stat().st_size, 'pagination': layout_report,
+    hygiene = _write_lf_utf8(dst, text, dry_run=True) if dry_run else _write_lf_utf8(dst, text)
+    return {'ok': True, 'applied_ops': applied, 'bytes_written': 0 if dry_run else dst.stat().st_size,
+            'dry_run': dry_run, 'pagination': layout_report,
             'hygiene': hygiene, 'semantics': semantics,
             'warnings': list(dict.fromkeys(column_warnings))}

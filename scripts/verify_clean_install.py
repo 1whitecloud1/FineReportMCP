@@ -85,9 +85,9 @@ async def client(command, argv, version, prefix, native_home=None):
             assert manifest["resources"] == sorted(str(r.uri) for r in resources)
             for tool in tools:
                 data = json.dumps(tool.inputSchema, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-                assert sha256(data.encode()).hexdigest() == frozen[tool.name]["input_sha256"], tool.name
+                assert sha256(data.encode()).hexdigest() == frozen[tool.name].get("input_sha256_110", frozen[tool.name]["input_sha256"]), tool.name
             print("PASS actual 0.18.0 inputs 136/136 and resources 5/5", flush=True)
-        if version == "1.1.0":
+        if version == "1.1.1":
             from finereport_mcp.api_contract import CONTRACT, _hash, output_for
             assert payload["schema_version"] == CONTRACT["schema_version"] and not payload["contract"]["platform_write"]
             for tool in tools:
@@ -101,19 +101,19 @@ async def client(command, argv, version, prefix, native_home=None):
         assert common <= set(result.structuredContent) and result.structuredContent["target_viewlet"] == dest
         assert result.structuredContent["bytes_written"] == len(SEED)
         print("clone response:", version, sorted(result.structuredContent), flush=True)
-        if version == "1.1.0":
+        if version == "1.1.1":
             assert result.structuredContent["change_set"]["output_sha256"] == sha256(SEED).hexdigest()
             invalid = await session.call_tool("fr_manage_pagination",
                 {"viewlet":src, "dry_run":"false", "output_viewlet":"denied.cpt"})
             assert invalid.isError and not (base / "denied.cpt").exists()
-        if version == "1.1.0" and native_home:
+        if version == "1.1.1" and native_home:
             await installed_workflow(session, src, base, prefix)
         rejected = await session.call_tool("fr_clone_template", {"source_viewlet":src, "target_viewlet":dest})
         assert rejected.isError and dst.read_bytes() == SEED and not list(base.rglob(".fr-*"))
         print("PASS", prefix, version, "Python", sys.version.split()[0], count, "tools", len(resources),
               "resources; Chinese/deep paths, no overwrite, offline", flush=True)
 
-    if version == "1.1.0":
+    if version == "1.1.1":
         native = Path(sys.prefix) / "share/finereport_mcp/native"
         for name in ("CheckNativeStructure.java", "CheckNativeValidation.java"):
             assert (native / name).is_file()
@@ -157,7 +157,7 @@ def codex_config(profile, env, command, argv):
 
 def clean(args):
     label = args.folder.resolve()
-    wheel, = label.glob("finereport_mcp-1.1.0-*.whl")
+    wheel, = label.glob("finereport_mcp-1.1.1-*.whl")
     if args.upgrade:
         previous, = (ROOT / "dist/rollback-018-local").glob("finereport_mcp-0.18.0-*.whl")
         if sha256(previous.read_bytes()).hexdigest() != "96de909d452e860cba5637793669eb9f869c179f813528830e28b4985e07cb35":
@@ -206,14 +206,14 @@ def clean(args):
             install(python, env, previous)
             check("0.18.0", "baseline")
             install(python, env, wheel, replace=True)
-            check("1.1.0", "upgrade")
+            check("1.1.1", "upgrade")
             install(python, env, previous, replace=True)
             check("0.18.0", "rollback")
             install(python, env, wheel, replace=True)
-            check("1.1.0", "reinstall")
+            check("1.1.1", "reinstall")
         else:
             install(python, env, wheel)
-            check("1.1.0", "clean")
+            check("1.1.1", "clean")
         run_clean([python, "-m", "pip", "--isolated", "check"], profile, env, timeout=30)
         if args.codex:
             codex_config(profile, env, python, ["-B", "-m", "finereport_mcp.server"])
@@ -224,7 +224,7 @@ def clean(args):
             result = run_clean([exe, "--doctor", "--env-file", settings], profile, env, capture=True, timeout=80)
             assert "FineReport" in result.stdout
             print("PASS clean EXE --doctor", flush=True)
-            check("1.1.0", "exe", exe)
+            check("1.1.1", "exe", exe)
         print("PASS wheel_sha256", sha256(wheel.read_bytes()).hexdigest(), flush=True)
 
 

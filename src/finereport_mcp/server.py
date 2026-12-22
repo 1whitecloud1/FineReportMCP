@@ -48,7 +48,7 @@ mcp = FastMCP(
     instructions=(
         f"FineReport 本机增强版 {__version__}。用 fr_search_templates 搜索母版，先 inspect 再编辑。"
         f"{tool_guide.SQL_GUIDANCE}"
-        "只调用已注册工具。名称或字段不确定先用 fr_tool_help(tool,arguments) 静态检查，V001 按提示纠正，禁止猜参数重试。"
+        "只调用已注册工具。不确定时先用 fr_tool_help(tool,arguments) 预检，必须传 tool。建表、网格和样式可 dry_run=true 试跑。禁止同名覆盖，编辑时可省略 output_viewlet。核对 S17 字段来源和 S18 汇总粒度，V001 按提示纠正，禁止猜参数重试。"
         "本地 FRDemo 用 fr_schema_columns(table) 查字段、fr_db_distinct(table,column) 去重。"
         "db19c、oracle2、dameng 查列用 DBX 的 mcp__dbx__schema_columns(source,owner,table)，失败不得改查本地。"
         "模板传 reportlets 相对路径，CPT 用 fr_inspect_grid，FVS 用 fr_inspect_fvs。"
@@ -477,8 +477,9 @@ def fr_inspect_grid(
 def fr_build_cpt(
     output_viewlet: str,
     spec: dict[str, Any] | str,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
-    """按 spec 新建 CPT，不覆盖。先用 fr_tool_help(tool="fr_build_cpt",arguments=完整调用对象) 检查。
+    """dry_run=true 在内存完成生成和校验，未写文件。按 spec 新建 CPT，不覆盖。先用 fr_tool_help(tool="fr_build_cpt",arguments=完整调用对象) 检查。
     datasets 每项含 name、sql，可传 database_name、kind="sql"、params=["banji"] 或 [{"name":"banji","default":""}]。
     cells 每项传 coord 及 text/formula/ds_col/diagonal_header 之一，如 {"coord":"A2","ds_col":"ds1.CLASSNO","mode":"group","expand":"vertical"}。
     原生斜线如 {"coord":"A3:B3","diagonal_header":{"labels":["产品","销售员","地区"],"backslash":false}}。
@@ -491,7 +492,7 @@ def fr_build_cpt(
     dst = resolve_viewlet_path(output_viewlet, cfg, must_exist=False)
     if dst.suffix.lower() != ".cpt":
         raise ValueError("output_viewlet 必须以 .cpt 结尾")
-    res = build_cpt_from_spec(dst, parsed_spec, settings=cfg)
+    res = build_cpt_from_spec(dst, parsed_spec, settings=cfg, dry_run=dry_run)
     if res.get("ok"):
         res["output_viewlet"] = to_viewlet_relpath(dst, cfg)
     return res
@@ -503,8 +504,9 @@ def fr_edit_cpt_grid(
     operations: list[dict[str, Any]] | str,
     output_viewlet: str | None = None,
     sheet: str | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
-    """每项用 op 指定操作，可覆盖 sheet、block。set_cell 用 coord 和 text/formula/ds_col/diagonal_header，保留未指定属性。
+    """dry_run=true 在内存试改并校验，未写文件。省略 output_viewlet 自动另存新版本。每项用 op 指定操作，可覆盖 sheet、block。set_cell 用 coord 和 text/formula/ds_col/diagonal_header，保留未指定属性。
     斜线用 diagonal_header={"labels":["列","行"],"backslash":false}。字号用 style.font_size_pt。
     set_dimensions 用 col_widths={"A":"90px"}、row_heights={"3":"18pt"}。set_page_layout 可用 paper、orientation、margins_mm 或带单位的 paper_width、paper_height。
     数据列 ds_col 用 "数据集.字段" 或 {"ds": "数据集", "col": "字段"}。mode=list/group/summary，
@@ -519,7 +521,7 @@ def fr_edit_cpt_grid(
     out_rel = output_viewlet or next_version_viewlet(to_viewlet_relpath(src, cfg), cfg.reportlets_dir)
     dst = resolve_viewlet_path(out_rel, cfg, must_exist=False)
     try:
-        res = edit_cpt_grid(src, dst, parsed_ops, settings=cfg, sheet=sheet)
+        res = edit_cpt_grid(src, dst, parsed_ops, settings=cfg, sheet=sheet, dry_run=dry_run)
     except BindingConflict as exc:
         res = {"ok": False, "status": "blocked", "code": "D002", "conflict": exc.conflict}
     res["source_viewlet"] = to_viewlet_relpath(src, cfg)

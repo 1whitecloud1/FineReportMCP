@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import nullcontext
 from functools import wraps
 from hashlib import sha256
+import sqlite3
 import inspect
 import json
 from pathlib import Path
@@ -136,6 +137,9 @@ def register(mcp, fn):
             return dict(ok=False, code=exc.code, status="blocked", error=str(exc), schema_version=SCHEMA)
         except InputIssue as exc:
             raise ToolError(tool_guide.error_message(name, str(exc))) from None
+        except sqlite3.Error as exc:
+            from .validators.query_review import database_error
+            raise ToolError(tool_guide.error_message(name, database_error(exc))) from None
         except FileNotFoundError:
             tip = ("请检查 FR_DEMO_DB 或 FR_HOME 的本地库配置" if name in
                    ("fr_db_probe", "fr_db_dry_run", "fr_schema_columns", "fr_db_distinct")
@@ -149,7 +153,7 @@ def register(mcp, fn):
             raise ToolError(tool_guide.error_message(name, tool_guide._hint(name, kwargs))) from None
         except Exception:
             # Do not pass traceback, credentials, SQL values or plugin messages to FastMCP.
-            raise ToolError(f"V001 {name} 请求失败，未读取到可信结果。请用 fr_tool_help 核对参数") from None
+            raise ToolError(f"E001 {name} 执行异常，未能确认结果。请检查服务日志及依赖状态") from None
 
     boundary.__signature__ = sig
     boundary.__annotations__ = {k: v.annotation for k, v in sig.parameters.items()}
@@ -159,8 +163,8 @@ def register(mcp, fn):
     tool = Tool.from_function(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
                     "stability": spec["stability"], "legacy": spec["legacy"]},
                     output_schema=output_for(name), timeout=120.0)
-    mcp.add_tool(tool)
     tool_guide.remember(tool)
+    mcp.add_tool(tool)
     return fn
 
 

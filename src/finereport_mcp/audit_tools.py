@@ -25,16 +25,18 @@ def fr_validate_param_linkage(viewlet: str, parent: str | None = None, child: st
     return dict(**meta, **result)
 
 
-def fr_validate_sql_simplicity(sql: str | None = None, viewlet: str | None = None) -> dict:
+def fr_validate_sql_simplicity(sql: str | None = None, viewlet: str | None = None, database_name: str = "FRDemo") -> dict:
     """写前传 sql，复核已有 CPT 传 viewlet，二选一。检查硬编码交叉表、多选、排版和帆软原生替代方案。
+    拟写 SQL 的 database_name 默认 FRDemo。S17 核对字段及子查询输出，S18 检查订单明细重复汇总。field_checks 的 partial、dynamic、unverified 表示字段尚未完全核实。
     cases 按 CASE 位置列出建议和工具。拟写查询缺少具体保留理由时 S16 不通过，已有模板仅提示。
     确需保留时写 CASE /* 保留理由：统一跨报表地区分组键，避免空地区拆成多组 */ WHEN ... END，并向用户说明。仅静态检查。"""
     if (sql is None) == (viewlet is None) or sql is not None and not sql.strip():
         raise InputIssue('只传一项非空 sql 或 viewlet')
     if viewlet is None:
-        return simplicity({'candidate': sql}, candidate=True)
+        return simplicity({'candidate': sql}, candidate=True, databases={'candidate':database_name})
     _, _, _, root, meta = source(viewlet)
-    result = simplicity(Panel(root).sql)
+    panel = Panel(root)
+    result = simplicity(panel.sql, databases=panel.databases)
     if not result['checked']:
         result.update(passed=False, status='not_verified', next_action='未发现本地 SQL 查询')
     return dict(**meta, **result)
