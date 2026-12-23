@@ -25,10 +25,30 @@ def fr_inspect_writeback(viewlet: str, sheet: str | None=None) -> dict:
 
 def fr_validate_writeback(viewlet: str, catalog: list[dict[str,Any]] | None=None,
                           relations: list[dict[str,Any]] | None=None) -> dict:
-    """静态核对每张表的字段、键、参数、按钮、主明细及 writeback 门禁。catalog 为空时数据库字段未核实。"""
+    """静态核对每张表的字段、键、参数、按钮、主明细及 writeback 门禁。catalog 为空时数据库字段未核实。关注 W101–W104 数据范围和主从键提示。W107 表示没有可核实的填报提交器。同表关联传 relations，明细外键与主键引用同一 cell。"""
     _,_,_,root,meta=source(viewlet)
     try:
         report=review(root,catalog,relations)
+        if not any(s["submitters"] for s in inspect(root)["sheets"]):
+            message = "W107 当前模板没有填报提交器。页面控件不能代替字段映射，请用 fr_set_writeback 配置后复验"
+            if catalog or relations:
+                report["issues"].append(message)
+                report.update(passed=False,status="blocked",code="W001")
+            else:
+                report["warnings"].append(message)
+                if report["passed"]:
+                    report.update(passed=False,status="not_verified" if report["status"]=="passed" else "partial")
+        from .writeback_audit import risks
+        report['mapping_passed']=report['passed']
+        report['business_risks']=risks(root)
+        for item in report['business_risks']:
+            fatal=item['level']=='FAIL'
+            report['issues' if fatal else 'warnings'].append(
+                "{code} {location} {reason}。{fix}".format(**item))
+            if fatal:
+                report.update(passed=False,status='blocked',code='W001')
+            elif report["status"]=="passed":
+                report["status"]="partial"
         return dict(ok=report['passed'],**meta,**report)
     except (ValueError,TypeError) as exc:
         return dict(ok=False,passed=False,status='blocked',code='W001',error=str(exc),**meta,submit_executed=False)
@@ -86,7 +106,7 @@ def fr_set_writeback(viewlet: str, sheets: list[dict[str,Any]], catalog: list[di
                      relations: list[dict[str,Any]] | None=None, output_viewlet: str | None=None,
                      dry_run: bool=False, expected_source_sha256: str | None=None) -> dict:
     """合并配置，不提交。sheets=[{sheet,submitters:[{name,connection,table,mode,keys,fields:[{column,cell}]}],
-    order?,validators?}]；catalog=[{connection,table,columns,primary_key?,unique_keys?}]。明细可用 master_cell 引用。
+    order?,validators?}]；catalog=[{connection,table,columns,primary_key?,unique_keys?}]。同一工作表的主从键使用相同 cell 或参数，新增先主后明细，跨表才用 master_cell。relations 每项含 master、detail，均传 sheet、submitter、column。复合主键逐列声明。
     mode 为 insert/update/delete/intelligent。仅改目标 ReportWriteAttr；任一处校验失败则整批无输出。"""
     return _save(viewlet,sheets,catalog,relations,output_viewlet,dry_run,expected_source_sha256,batch=True)
 

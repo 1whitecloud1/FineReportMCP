@@ -6,6 +6,7 @@ from math import isfinite
 import re
 from lxml import etree as XML
 
+from .input_checks import InputIssue
 from .config import Settings, resolve_viewlet_path, to_viewlet_relpath
 from .grid_engine import _grid, _sheet, _parse_color
 from .storage import child, dump_xml, parse_xml, publish, unique
@@ -83,7 +84,7 @@ def drop(parent, *tags):
 
 def address(value):
     if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z]{1,3}[1-9][0-9]{0,9}', value.strip()):
-        raise ValueError(f'非法单元格坐标 {value!r}')
+        raise InputIssue('coord 应传 A1 格式的单个坐标，例如 F3')
     x, y = parse_a1(value)
     if y >= 2**31 - 1:
         raise ValueError('行号超出原生整数范围')
@@ -103,23 +104,32 @@ def attrs(node, path):
     return dict(sub.attrib) if sub is not None else {}
 
 
-def grid_cell(group, coord, create=False):
+def grid_cell(group, coord, create=False, *, inspection=None):
     x, y = parse_a1(address(coord))
     if group is None:
-        raise ValueError('工作表没有网格')
+        raise InputIssue('当前 sheet 或 block 没有单元格网格，请用 fr_inspect_grid 查看结构')
     found = []
     for c in group.findall('C'):
         i, j = int(c.get('c')), int(c.get('r'))
         if i <= x < i + int(c.get('cs', 1)) and j <= y < j + int(c.get('rs', 1)):
-            if (i, j) != (x, y):
-                raise ValueError('合并区域请使用左上角 ' + coord_of(c))
+            anchor = coord_of(c)
+            end = to_a1(i + int(c.get('cs', 1)) - 1, j + int(c.get('rs', 1)) - 1)
+            if inspection is not None:
+                inspection.update(requested_coord=to_a1(x, y), anchor_coord=anchor,
+                                  merged_range=f"{anchor}:{end}" if anchor != end else None)
+            elif (i, j) != (x, y):
+                raise InputIssue(f'coord {to_a1(x,y)} 位于合并区域 {anchor}:{end}，请使用左上角 {anchor}')
             found.append(c)
     if not found and create:
         c = XML.SubElement(group, 'C', c=str(x), r=str(y))
         child(c, 'PrivilegeControl')
         child(c, 'Expand')
         return c
-    return unique(found, f'单元格 {coord}')
+    if not found:
+        raise InputIssue(f'coord {to_a1(x,y)} 在此工作表和分块没有已定义的单元格，请用 fr_inspect_grid 核对')
+    if len(found) > 1:
+        raise InputIssue(f'coord {to_a1(x,y)} 存在重叠单元格，请先检查合并区域')
+    return found[0]
 
 
 class CPT:
@@ -133,18 +143,24 @@ class CPT:
         self.root = parse_xml(self.raw)
         if self.root.tag != 'WorkBook':
             raise ValueError('模板没有 WorkBook 根节点')
-        self.report = _sheet(self.root, sheet)
+        try:
+            self.report = _sheet(self.root, sheet)
+        except ValueError:
+            raise InputIssue('sheet 未匹配唯一工作表，请用 fr_inspect_grid 核对工作表名') from None
         if self.report is None:
             raise ValueError('没有可用工作表')
         self.sheet = self.report.get('name', '')
-        self.block = number(block, 0, 2**31-1, integer=True)
-        self.grid = self.report if floats else _grid(self.report, block)
+        try:
+            self.block = number(block, 0, 2**31-1, integer=True)
+            self.grid = self.report if floats else _grid(self.report, block)
+        except ValueError:
+            raise InputIssue('block 应为从 0 开始的已有网格编号，请用 fr_inspect_grid 核对') from None
         self.cells = self.grid.find('CellElementList')
         self.datasets = {n.get('name') for n in self.root.findall('TableDataMap/TableData')}
         self.warnings = []
 
-    def cell(self, coord, create=False):
-        return grid_cell(self.cells, coord, create)
+    def cell(self, coord, create=False, *, inspection=None):
+        return grid_cell(self.cells, coord, create, inspection=inspection)
 
     def style(self, index):
         styles = self.root.findall('StyleList/Style')

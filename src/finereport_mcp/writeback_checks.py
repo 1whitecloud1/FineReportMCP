@@ -6,6 +6,7 @@ import re
 
 from .cell_io import keys, named
 from .data_columns import _schema
+from .validators.write_scope import mapping_warnings, same_source
 from .gates import run_sql_gate
 from .validators.writeback_sql import IDENT
 from .writeback_model import VERIFIER, cell_index, controls, inspect_sheet
@@ -177,17 +178,34 @@ def _link(manifest, endpoint):
 def _relations(manifest,relations):
     if not isinstance(relations,list) or len(relations)>128:
         raise ValueError('relations 应为主明细关联数组')
+    pairs = {}
     for relation in relations:
         keys(relation,{'master','detail'},'主明细关系')
         parent,src=_link(manifest,relation.get('master'))
         detail,dest=_link(manifest,relation.get('detail'))
         master=relation['master']['sheet']
-        if not src['key'] or master==relation['detail']['sheet'] or parent['connection']!=detail['connection']:
-            raise ValueError('主明细必须是同连接的不同工作表，来源必须为主表键')
-        by_cell=src['source']=='cell' and dest.get('master_cell')==dict(sheet=master,cell=src['cell'])
-        by_param=src['source']=='parameter' and src['parameter']==dest.get('parameter')
-        if not (by_cell or by_param):
+        if (not src['key'] or parent is detail or parent['kind'] != 'builtin' or detail['kind'] != 'builtin'
+                or parent.get('connection') != detail.get('connection')):
+            raise ValueError('主明细必须为同连接的不同提交器，来源必须为主表键')
+        same_sheet = master == relation['detail']['sheet']
+        if same_sheet:
+            if not same_source(src, dest):
+                raise ValueError('同表明细字段必须引用同一主键格 cell 或同一参数，跨工作表才用 master_cell')
+            if (parent['mode'] in ('insert', 'intelligent') and detail['mode'] in ('insert', 'intelligent')
+                    and parent['order'] >= detail['order']):
+                raise ValueError('同表新增时请将主表提交器排在明细之前')
+            if parent['mode'] == detail['mode'] == 'delete' and parent['order'] <= detail['order']:
+                raise ValueError('同表删除时请将明细提交器排在主表之前')
+        elif not (src['source']=='cell' and dest.get('master_cell')==dict(sheet=master,cell=src['cell'])
+                  or src['source']=='parameter' and src['parameter']==dest.get('parameter')):
             raise ValueError('明细字段必须实际引用主表键单元格或同一个参数')
+        required, used, destinations = pairs.setdefault((id(parent),id(detail)),(set(parent['keys']),set(),set()))
+        if src['column'] in used or dest['column'] in destinations:
+            raise ValueError('relations 不可重复使用同一个关联端点')
+        used.add(src['column'])
+        destinations.add(dest['column'])
+    if any(required != used for required, used, _ in pairs.values()):
+        raise ValueError('relations 必须逐列覆盖主表完整复合键，不能只传部分字段')
 
 
 def _with_jobs(entries):
@@ -279,7 +297,7 @@ def review(root,catalog=None,relations=None,overrides=None):
         warnings.append('增删行按钮未找到明确的纵向扩展目标，请核对 FixCell')
     if any(b['fail_verify_submit'] for b in ui['buttons']):
         issues.append('提交按钮允许校验失败后继续提交')
-    if not ui['buttons'] and any(s['submitters'] for s in meta):
+    if not any(b["widget_class"].split(".")[-1]!="Verify" for b in ui["buttons"]) and any(s['submitters'] for s in meta):
         warnings.append('没有显式提交按钮，可能使用系统工具栏')
     if ui['listeners']:
         warnings.append('发现提交监听器，仅核对静态配置，未触发')
@@ -289,6 +307,7 @@ def review(root,catalog=None,relations=None,overrides=None):
         except ValueError as exc:
             issues.append(str(exc))
     _check_master_refs(meta,issues)
+    warnings.extend(mapping_warnings(root,meta))
     passed=not issues and all(s['passed'] for s in summary)
     return dict(passed=passed,status='blocked' if not passed else ('partial' if warnings else 'passed'),
                 sheets=summary,issues=issues,warnings=list(dict.fromkeys(warnings)),**ui,

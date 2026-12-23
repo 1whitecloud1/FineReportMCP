@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 
 from .cell_io import address, coord_of
+from .input_checks import InputIssue
 from .chart_model import dependency_sites
 from .column_model import describe_column
 from .data_columns import _schema, parse_binding
@@ -16,6 +17,44 @@ from .data_columns import _schema, parse_binding
 
 class ReferenceConflict(ValueError):
     pass
+
+
+class ProjectionConflict(ReferenceConflict, InputIssue):
+    """Safe, bounded projection diagnostic; raw references are never interpolated."""
+
+    def __init__(self, dataset, conflicts, names):
+        self.conflicts = conflicts
+
+        def label(value, fallback):
+            if isinstance(value, str) and re.fullmatch(r"[^\W\d]\w{0,63}", value):
+                return value
+            return fallback
+
+        def cell(site):
+            ref = site.get("coord")
+            return ref if isinstance(ref, str) and re.fullmatch(r"[A-Z]{1,3}[1-9]\d{0,9}",ref) else "引用处"
+
+        entries = []
+        for site in conflicts:
+            field = site.get("column")
+            if site["kind"] == "opaque":
+                problem = "引用无法静态解析"
+            elif not names:
+                problem = "无法确认输出列"
+            elif field not in names:
+                problem = "缺少"
+            else:
+                problem = "列顺序已改变"
+            detail = f"{cell(site)} {problem} {label(field,'关联字段')}"
+            if detail not in entries:
+                entries.append(detail)
+            if len(entries) == 12:
+                break
+        suffix = f"（共 {len(conflicts)} 处）" if len(conflicts) > len(entries) else ""
+        super().__init__(f"D002 数据集 {label(dataset,'dataset_name')} 的 SQL 变更会影响已有绑定，"
+                         + "、".join(entries) + suffix +
+                         "。请用 fr_check_dataset_dependencies 查看依赖，保留原字段、别名、汇总粒度和单据过滤。"
+                         "更换 output_viewlet 不能解决此冲突")
 
 
 # Function argument bounds for a deliberately finite pure-expression subset.
@@ -280,11 +319,7 @@ def validate_projection(root, dataset, previous_sites):
             if col not in names or idx is not None and names.index(col) != idx:
                 conflicts.append(site)
     if conflicts:
-        detail = ", ".join(dict.fromkeys(
-            f"{r['sheet']}/{r['block']}:{r['coord']} {r['role']} {r.get('column', '?')}" for r in conflicts))
-        error = ReferenceConflict("查询变更后无法证明已有数据列依赖仍有效：" + detail)
-        error.conflicts = conflicts
-        raise error
+        raise ProjectionConflict(dataset, conflicts, names)
 
 
 def validate_advanced_rebind(root, old_o, previous, binding):

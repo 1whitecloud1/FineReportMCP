@@ -79,7 +79,9 @@ def describe(name, schema):
         optional = "output_viewlet" not in schema.get("required", [])
         props["output_viewlet"]["description"] = "reportlets 下未占用的相对路径，禁止覆盖源文件或已有文件。" + (
             "省略时自动另存新版本。" if optional else "必填。")
-    if name in ("fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style"):
+    if name in ("fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style", "fr_set_cell_widget",
+                "fr_set_widget_dictionary", "fr_set_widget_validation", "fr_create_dataset",
+                "fr_update_dataset", "fr_rename_dataset", "fr_delete_dataset", "fr_copy_dataset"):
         props["dry_run"]["description"] = "true 走完整生成与校验流程，跳过发布文件，默认 false"
     if name == "fr_build_cpt":
         props["spec"] = {"anyOf": [_spec(), STRING], "description": "报表对象或等价的 JSON 对象字符串"}
@@ -90,6 +92,23 @@ def describe(name, schema):
                                "description": "非空操作数组或同结构 JSON 字符串。merge 用 coord 如 A1:G2"}
     elif name == "fr_set_cell_style":
         props["style"] = _style("patch")
+    elif name == "fr_set_cell_widget":
+        from .cell_widgets import WIDGETS
+        props["widget_type"]["enum"] = [*WIDGETS, "none"]
+        props["replace"]["description"] = "仅在确认移除原控件事件及字典后设为 true，类型相同可局部修改"
+        props["options"]["description"] = "name、description。文本及数字用 watermark，按钮用 label，树用 leaf_only/full_path，文件用 max_files"
+        props["options"]["anyOf"] = [_object(dict(name=STRING, description=STRING, label=STRING,
+            watermark=STRING, leaf_only=BOOL, full_path=BOOL, max_files={"type":"integer","minimum":1,"maximum":100}),
+            additionalProperties=False), {"type":"null"}]
+    elif name == "fr_create_dataset":
+        from .datasets import SUPPORTED
+        props["kind"]["enum"] = [*SUPPORTED, "example"]
+        props["spec"]["description"] = "新增 SQL 数据集用 sql、database_name、params。已有数据集请改用 fr_update_dataset"
+    elif name == "fr_update_dataset":
+        props["dataset_name"]["description"] = "必须是当前模板内已存在的准确名称，先用 fr_list_datasets 核实"
+        props["changes"]["description"] = "按原类型局部修改。SQL 可传 sql、database_name、params，新增请用 fr_create_dataset 的 spec"
+    elif name in ("fr_validate_writeback","fr_set_writeback"):
+        props["relations"]["description"] = "每项含 master、detail，分别传 sheet、submitter、column。同表共享 cell，跨表用 master_cell，复合键逐列声明"
     elif name == "fr_tool_help":
         props["tool"]["description"] = "必填。传目标工具名，如 fr_build_cpt"
         props["arguments"]["description"] = "可选。传目标工具的完整参数对象，外层仍须提供 tool"

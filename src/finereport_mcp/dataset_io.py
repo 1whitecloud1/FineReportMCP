@@ -6,6 +6,7 @@ from hashlib import sha256
 import re
 from lxml import etree as XML
 
+from .input_checks import InputIssue
 from .config import Settings, resolve_viewlet_path, to_viewlet_relpath
 from .fvs import Board
 from .storage import dump_xml, parse_xml, publish, unique
@@ -158,12 +159,20 @@ class Template:
         return self.mapping.findall('TableData')
 
     def get(self, name):
-        return unique((td for td in self.items if td.get('name') == name), f'数据集 {name}')
+        matches = [td for td in self.items if td.get('name') == name]
+        if not matches:
+            if isinstance(name, str) and any((td.get('name') or '').casefold() == name.casefold() for td in self.items):
+                raise InputIssue('dataset_name 大小写与现有名称不一致，请用 fr_list_datasets 获取准确名称')
+            raise InputIssue('dataset_name 在所选模板中不存在（匹配到 0 项）。先用 fr_list_datasets 核对版本及名称，'
+                             '确需新增请改用 fr_create_dataset，传 kind 和 spec')
+        if len(matches) > 1:
+            raise InputIssue('dataset_name 在所选模板中重名，请先解决重复数据集名称')
+        return matches[0]
 
     def available(self, name):
         checked_name(name)
         if any(td.get('name', '').casefold() == name.casefold() for td in self.items):
-            raise ValueError(f'数据集已存在 {name}')
+            raise InputIssue('数据集已存在（名称比较忽略大小写）。请换新名称，修改已有数据集请用 fr_update_dataset 的 changes')
 
     def refs(self, name, new=None):
         hits = []
@@ -199,7 +208,7 @@ class Template:
     def save(self, output, *, dry_run=False, guard=None, strict=False, **details):
         dst = resolve_viewlet_path(output or next_version_viewlet(self.rel, self.cfg.reportlets_dir), self.cfg)
         if dst.suffix.lower() != self.src.suffix.lower():
-            raise ValueError('输出类型须与来源一致')
+            raise InputIssue('output_viewlet 扩展名必须与源模板一致')
         if dst.exists():
             raise FileExistsError('目标已存在，拒绝覆盖')
         if self.board:
@@ -227,6 +236,8 @@ class Template:
                 raise ValueError("文件快照未通过静态门禁")
             validation["preview"] = "not_verified"
             details.update(validation=validation, dry_run=dry_run, status="passed", preview="not_verified")
+        if dry_run:
+            details.update(dry_run=True, bytes_written=0)
         if guard:
             guard()
         if (resolve_viewlet_path(self.rel, self.cfg, must_exist=True) != self.src

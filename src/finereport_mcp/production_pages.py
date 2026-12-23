@@ -104,7 +104,8 @@ def fr_set_production_pagination(viewlet: str, sheet: str | None = None, fixed_r
 
 
 _PREFIX = 'com.fr.report.web.button.write.'
-_BAR = {'append':('AppendColumnRow','新增记录','appendrow'),'delete':('DeleteColumnRow','删除记录','deleterow')}
+_BAR = {'append':('AppendColumnRow','新增记录','appendrow'),'delete':('DeleteColumnRow','删除记录','deleterow'),
+        'submit':('Submit','提交','submit'),'verify':('Verify','数据校验','verify')}
 _ROW = {'append':('AppendRowButton','插入行','add'),'delete':('DeleteRowButton','删除行','delete')}
 
 
@@ -116,6 +117,9 @@ def _button(entry):
     X.SubElement(attr,'PrivilegeControl')
     put(node,'Text',title)
     put(node,'IconName',icon)
+    if cls=='Submit':
+        X.SubElement(node,'Verify',failVerifySubmit='false',value='true')
+        X.SubElement(node,'Sheet',onlySubmitSelect='false')
     return node
 
 
@@ -128,6 +132,10 @@ def _toolbar(content, options):
                  if n.get('class','').split('.')[-1]==cls]
         if found:
             widget = unique(found,'工具栏按钮')
+            if enabled and op=='submit':
+                check=_one(widget,'Verify')
+                check.set('failVerifySubmit','false')
+                check.set('value','true')
             if not enabled:
                 if (widget.find('.//Listener') is not None or widget.find('.//JavaScript') is not None or
                         widget.find('.//PrivilegeControl/*') is not None or widget.get('class')!=_PREFIX+cls):
@@ -157,10 +165,12 @@ def _buttons(cells, specs):
         raise ValueError('row_buttons 需要 1–32 个按钮配置')
     used = set()
     for spec in specs:
-        keys(spec,('coord','action','target'),'行按钮')
+        keys(spec,('coord','action','target','replace'),'行按钮')
         action = spec.get('action')
         if action not in _ROW:
             raise ValueError('action 仅支持 append 或 delete')
+        replace=spec.get('replace',False)
+        boolean(replace)
         x,y = _coord(spec.get('coord'))
         tx,ty = _coord(spec.get('target'))
         if (x,y) in used or (x,y)==(tx,ty) or y!=ty:
@@ -178,14 +188,23 @@ def _buttons(cells, specs):
                 at.append(c)
         if at:
             cell = unique(at,'按钮位置')
-            if any(cell.find(t) is not None for t in ('O','Widget','Listener','HyperLink')) or cell.find('Expand[@dir]') is not None:
+            if replace:
+                if cell.find('O[@t]') is not None or cell.find('O/*') is not None:
+                    raise ValueError('行按钮只允许替换普通文本及其超链接，禁止覆盖公式或字段')
+                for tag in ('O','NameJavaScriptGroup'):
+                    for old in cell.findall(tag):
+                        cell.remove(old)
+            if any(cell.find(t) is not None for t in ('O','Widget','Listener','HyperLink','NameJavaScriptGroup')) or cell.find('Expand[@dir]') is not None:
                 raise ValueError('按钮只写入空白位置，请保留原内容和控件')
         else:
             cell = X.SubElement(cells,'C',c=str(x),r=str(y))
             X.SubElement(cell,'PrivilegeControl')
         node = _button(_ROW[action])
         X.SubElement(node,'FixCell',row=str(ty),col=str(tx))
-        cell.insert(cell.index(_one(cell,'Expand')),node)
+        expand=_one(cell,'Expand')
+        expand.set('leftParentDefault','false')
+        expand.set('left',to_a1(tx,ty))
+        cell.insert(cell.index(expand),node)
 
 
 def _write_state(web,cells):
@@ -212,7 +231,7 @@ def _write_state(web,cells):
                 unload_check=_flag(content,'UnloadCheck','check',True),
                 show_widgets=_flag(content,'ShowWidgets','show'),
                 highlight_row=_flag(content,'EditRowColor','setColor'),
-                toolbar={k:cls in controls for k,(cls,_,_) in _BAR.items()},
+                toolbar={k:cls in controls for k,(cls,_,_) in _BAR.items() if k in ('append','delete') or cls in controls},
                 row_buttons=buttons[:100],button_count=len(buttons),submit_executed=False)
 
 
@@ -221,8 +240,8 @@ def fr_set_writeback_page(viewlet: str, sheet: str | None = None, auto_stash: bo
                           highlight_row: bool | None = None, row_color: str | None = None, toolbar: dict | None = None,
                           row_buttons: list[dict] | None = None, output_viewlet: str | None = None,
                           dry_run: bool = True, expected_source_sha256: str | None = None) -> dict:
-    """读或另存 CPT 填报页。整本支持自动暂存、离开提示、显示控件、编辑行高亮和 toolbar={"append":true,"delete":true}。
-    工作表行按钮 row_buttons=[{"coord":"G2","action":"append","target":"A2"}]，target 为同一行纵向扩展格。
+    """读或另存 CPT 填报页。整本支持自动暂存、离开提示、显示控件、编辑行高亮和 toolbar={"append":true,"delete":true,"submit":true,"verify":true}。submit 开启校验且禁止校验失败后提交。
+    工作表行按钮 row_buttons=[{"coord":"G2","action":"append","target":"A2"}]，target 为同一行纵向扩展格。核对后加 replace=true 可替换纯文本及其链接。
     row_color 传 #RRGGBB，默认同时开启高亮。无设置只读，默认预检，不提交、不入库。提交映射另用 fr_set_writeback。"""
     web_edit = any(v is not None for v in (auto_stash,unload_check,show_widgets,highlight_row,row_color,toolbar))
     if not web_edit and row_buttons is None:

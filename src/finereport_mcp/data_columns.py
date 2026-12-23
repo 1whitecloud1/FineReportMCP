@@ -348,12 +348,47 @@ def _literal_condition(match):
     return match[0]
 
 
+def _union_all_columns(sql):
+    """Only two fixed-width SELECTs with static scalar fields and explicit computed aliases."""
+    if len(sql) > 32000 or re.search(r"(--|/\*|\*/|;)",sql):
+        return None
+    from sqlglot import exp, parse_one
+    from sqlglot.errors import SqlglotError
+    try:
+        plain = re.sub(r"'\$\{[^\W\d]\w*\}'", "'__fr_value__'", sql)
+        if "$" + "{" in plain:
+            return None
+        tree = parse_one(plain, read="sqlite")
+        if not isinstance(tree,exp.Union) or tree.args.get("distinct") is not False or tree.args.get("by_name"):
+            return None
+        left, right = tree.this, tree.expression
+        if (not all(isinstance(q, exp.Select) for q in (left,right))
+                or len(left.selects) != len(right.selects) or len(list(tree.find_all(exp.Select))) != 2):
+            return None
+        for q in (left, right):
+            for item in q.selects:
+                if q is left and not isinstance(item,(exp.Column,exp.Alias)):
+                    return None
+                if any(not isinstance(node,(exp.Alias,exp.Column,exp.Identifier,exp.Concat,exp.Cast,
+                                             exp.CurrentTimestamp,exp.DataType,exp.Null,exp.Literal))
+                       or "__fr_value__" in node.name for node in item.walk()):
+                    return None
+        names = tuple(item.alias_or_name for item in left.selects)
+        if not names or any(not re.fullmatch(r"[^\W\d]\w*",name) for name in names):
+            return None
+        return names if len(set(n.casefold() for n in names)) == len(names) else None
+    except (SqlglotError, ValueError, TypeError, AttributeError, RecursionError, IndexError, KeyError):
+        return None
+
+
 def _select_columns(sql: str) -> tuple[str, ...] | None:
     from .validators.native_sql import without_case_notes
     sql = without_case_notes(sql)
     match = re.match(r"\s*SELECT\s+(?:DISTINCT\s+)?(.+?)\s+FROM\s+\S", sql, re.I | re.S)
     if not match:
         return None
+    if re.search(r"(?i)\bUNION\s+ALL\b", sql):
+        return _union_all_columns(sql)
     # A scalar placeholder in a quoted predicate does not define a field.
     # Structural parameters, comments and compound queries remain unproven.
     remainder = re.sub(r"'\$\{[^\W\d]\w*\}'", "''", sql[match.end() - 1:])
@@ -377,7 +412,8 @@ def _select_columns(sql: str) -> tuple[str, ...] | None:
             if not aliased:
                 return None
             expr,name = aliased.groups()
-            if not (re.fullmatch(r'(?is)ROUND\s*\(.+\)(?:\s*/\s*\d+(?:\.\d+)?)?',expr)
+            if not (re.fullmatch(rf'(?is)(?:COALESCE|NVL|ISNULL)\s*\(\s*(?:MAX|MIN|AVG|SUM|COUNT)\s*\(\s*{_FIELD}\s*\)\s*,\s*-?\d+(?:\.\d+)?\s*\)',expr)
+                    or re.fullmatch(r'(?is)ROUND\s*\(.+\)(?:\s*/\s*\d+(?:\.\d+)?)?',expr)
                     or re.fullmatch(rf'(?is)CASE\s+(?:{_FIELD}\s+)?WHEN\s+.+\s+END',expr)
                     or re.fullmatch(rf"{_FIELD}\s*\|\|\s*'[^']*'\s*\|\|\s*{_FIELD}",expr)):
                 return None

@@ -4,6 +4,7 @@ from typing import Any
 import re
 from lxml import etree as XML
 
+from .input_checks import InputIssue
 from .cell_io import CPT, attrs, boolean, child, coord_of, drop, formula, keys, named, number, put, string, text
 from .grid_engine import _replace
 from .tabular import fields
@@ -28,15 +29,15 @@ def build_dictionary(doc, spec, *, server_fields=None):
         entries = child(elem, 'CustomDictAttr')
         items = spec['items']
         if not isinstance(items, list) or not items:
-            raise ValueError('items 应为非空的 [{key,value}] 数组')
+            raise InputIssue('dictionary items 应为非空的 [{key,value}] 数组')
         seen = set()
         for item in items:
             keys(item, {'key', 'value'})
             if any(type(item.get(k)) not in (str, int, float) for k in ('key', 'value')):
-                raise ValueError('每项需提供 key 和 value')
+                raise InputIssue('dictionary 每项需提供 key 和 value')
             k = named(str(item['key']), '字典键')
             if k in seen:
-                raise ValueError('字典键重复')
+                raise InputIssue('dictionary 字典键重复')
             seen.add(k)
             XML.SubElement(entries, 'Dict', key=k, value=str(item['value']))
     elif 'formula' in spec:
@@ -48,16 +49,16 @@ def build_dictionary(doc, spec, *, server_fields=None):
         matches = [t for t in doc.root.findall('TableDataMap/TableData') if t.get('name') == ds]
         remote = (server_fields or {}).get(ds)
         if (remote and matches) or (not remote and len(matches) != 1):
-            raise ValueError('数据集不存在或重名 ' + ds)
+            raise InputIssue('dictionary.dataset 不存在或重名，请用 fr_list_datasets 核对')
         k = named(spec.get('key'), '实际值字段')
         v = named(spec.get('value'), '显示值字段')
         if remote:
             if k not in remote or v not in remote:
-                raise ValueError('服务器数据集不含所需字段')
+                raise InputIssue('dictionary 服务器数据集不含所需字段')
         elif matches[0].get('class','').endswith('.EmbeddedTableData'):
             cols = fields(matches[0])[0]
             if any(cols.count(n) != 1 for n in (k, v)):
-                raise ValueError('内置表字典字段缺失或有重名')
+                raise InputIssue('dictionary 内置表字典字段缺失或有重名')
         elem.set('class', 'com.fr.data.impl.TableDataDictionary')
         XML.SubElement(elem, 'FormulaDictAttr', kiName=k, viName=v)
         table = XML.SubElement(child(elem, 'TableDataDictAttr'), 'TableData', {'class':'com.fr.data.impl.NameTableData'})
@@ -94,24 +95,30 @@ def describe_widget(c):
 
 def fr_set_cell_widget(viewlet: str, coord: str, widget_type: str, options: dict[str, Any] | None = None,
                        sheet: str | None = None, block: int = 0, output_viewlet: str | None = None,
-                       replace: bool = False) -> dict:
-    """配置单元格控件。text,textarea,number,date,combo,combo_check,checkbox,radio,checkbox_group,tree_combo,tree,file,button。
+                       replace: bool = False, dry_run: bool = False) -> dict:
+    """先用 fr_inspect_cell_properties 核对原控件和合并范围。dry_run=true 只试改。配置单元格控件。text,textarea,number,date,combo,combo_check,checkbox,radio,checkbox_group,tree_combo,tree,file,button。
     options 可传 name、description 以及适用的 label/watermark/leaf_only/full_path/max_files。更换类型或 none 移除要 replace=true。"""
     doc = CPT(viewlet, sheet, block)
+    c = configure_widget(doc, coord, widget_type, options, replace)
+    return doc.save(output_viewlet, dry_run=dry_run, coord=coord_of(c), widget=describe_widget(c))
+
+
+def configure_widget(doc, coord, widget_type, options, replace):
     c = doc.cell(coord, True)
     old = c.find('Widget')
     kind = widget_type
     opts = {} if options is None else options
     boolean(replace)
     if kind not in WIDGETS and kind != 'none':
-        raise ValueError('不支持的控件类型')
+        raise InputIssue('widget_type 可选 ' + '、'.join(WIDGETS) + ' 或 none')
     if old is not None and widget_kind(old) != kind and not replace:
-        raise ValueError('更换或移除控件会移除旧事件和字典，请明确 replace=true')
+        raise InputIssue(f'coord {coord_of(c)} 已有 {widget_kind(old)} 控件，目标 widget_type={kind}。'
+                         '更换或移除控件会移除旧事件和字典，请核对后明确传 replace=true')
     if kind == 'none':
         if old is None or opts:
-            raise ValueError('没有可删除的控件或提供了多余配置')
+            raise InputIssue('widget_type=none 仅用于移除已有控件，需 replace=true 且不传 options')
         drop(c, 'Widget')
-        return doc.save(output_viewlet, coord=coord_of(c), widget=None)
+        return c
     supported = {'name', 'description'}
     if kind == 'button':
         supported.add('label')
@@ -121,7 +128,8 @@ def fr_set_cell_widget(viewlet: str, coord: str, widget_type: str, options: dict
         supported.update(['leaf_only', 'full_path'])
     if kind == 'file':
         supported.add('max_files')
-    keys(opts, supported, '控件', empty=True)
+    if not isinstance(opts, dict) or opts.keys() - supported:
+        raise InputIssue(f'options 与 {kind} 不匹配，允许字段 ' + '、'.join(sorted(supported)))
     if old is None or widget_kind(old) != kind:
         w = XML.Element('Widget', {'class':'com.fr.form.ui.' + WIDGETS[kind]})
         _replace(c, 'Widget', w)
@@ -147,7 +155,7 @@ def fr_set_cell_widget(viewlet: str, coord: str, widget_type: str, options: dict
     if 'name' in opts:
         name = named(opts['name'], '控件名')
         if any(n.get('name','').casefold() == name.casefold() and n.getparent() is not w for n in doc.root.iter('WidgetName')):
-            raise ValueError('控件名重复')
+            raise InputIssue(f'coord {coord_of(c)} 控件名重复')
         if w.find('WidgetName') is None:
             w.insert(0, XML.Element('WidgetName'))
         w.find('WidgetName').set('name', name)
@@ -162,48 +170,53 @@ def fr_set_cell_widget(viewlet: str, coord: str, widget_type: str, options: dict
             child(w, 'TreeAttr').set(attr, boolean(opts[k]))
     if 'max_files' in opts:
         child(w, 'FileAttr').set('maxlength', str(number(opts['max_files'], 1, 100, integer=True)))
-    return doc.save(output_viewlet, coord=coord_of(c), widget=describe_widget(c))
+    return c
 
 
 def fr_set_widget_dictionary(viewlet: str, coord: str, dictionary: dict[str, Any], sheet: str | None = None,
-                             block: int = 0, output_viewlet: str | None = None) -> dict:
+                             block: int = 0, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
     """替换下拉、单复选组或树控件数据字典。传 {dataset,key,value}、{items:[{key,value}]}、{formula}。
     树可用 {levels:[字典,...]}。{clear:true} 清除。"""
     doc = CPT(viewlet, sheet, block)
+    c = configure_dictionary(doc, coord, dictionary)
+    return doc.save(output_viewlet, dry_run=dry_run, coord=coord_of(c), widget=describe_widget(c))
+
+
+def configure_dictionary(doc, coord, dictionary):
     c = doc.cell(coord)
     w = c.find('Widget')
     if w is None or widget_kind(w) not in CHOICE:
-        raise ValueError('请先设置支持字典的选择控件')
+        raise InputIssue(f'coord {coord_of(c)} 请先设置支持字典的选择控件')
     keys(dictionary, {'levels','clear','items','formula','dataset','key','value'}, '字典')
     drop(w, 'TreeNodeAttr', 'Dictionary')
     if 'levels' in dictionary:
         keys(dictionary, {'levels'})
         levels = dictionary['levels']
         if widget_kind(w) not in TREES or not isinstance(levels, list) or not levels:
-            raise ValueError('仅树控件支持非空 levels 列表')
+            raise InputIssue('dictionary 仅树控件支持非空 levels 列表')
         for spec in levels:
             XML.SubElement(w, 'TreeNodeAttr').append(build_dictionary(doc, spec))
     elif 'clear' in dictionary:
         if len(dictionary) != 1 or dictionary['clear'] is not True:
-            raise ValueError('清空字典请仅传 clear=true')
+            raise InputIssue('dictionary 清空字典请仅传 clear=true')
     else:
         if widget_kind(w) in TREES and 'dataset' not in dictionary:
-            raise ValueError('树的单字典需要数据集，分层字典请使用 levels')
+            raise InputIssue('dictionary 树的单字典需要数据集，分层字典请使用 levels')
         d = build_dictionary(doc, dictionary)
         anchor = w.find('widgetValue')
         w.insert(w.index(anchor) if anchor is not None else len(w), d)
-    return doc.save(output_viewlet, coord=coord_of(c), widget=describe_widget(c))
+    return c
 
 
 def fr_set_widget_validation(viewlet: str, coord: str, validation: dict[str, Any], sheet: str | None = None,
-                             block: int = 0, output_viewlet: str | None = None) -> dict:
+                             block: int = 0, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
     """设置填报控件校验。required、message；文本 regex（null 清除）；数字 min/max、decimal_places、integer_digits、
     allow_negative、allow_decimals。模板只写入规则，不提交数据。"""
     doc = CPT(viewlet, sheet, block)
     c = doc.cell(coord)
     w = c.find('Widget')
     if w is None or widget_kind(w) in ('other', 'button', 'checkbox'):
-        raise ValueError('请先选择支持校验的填报控件')
+        raise InputIssue(f'coord {coord_of(c)} 请先选择支持校验的填报控件')
     kind = widget_kind(w)
     allowed = {'required', 'message'}
     if kind == 'number':
@@ -226,7 +239,7 @@ def fr_set_widget_validation(viewlet: str, coord: str, validation: dict[str, Any
             try:
                 re.compile(named(pattern, '正则表达式'))
             except (re.error, OverflowError) as exc:
-                raise ValueError('正则表达式无效: ' + str(exc)) from exc
+                raise InputIssue('validation.regex 正则表达式无效') from None
             XML.SubElement(reg, 'CusReg', ct=pattern)
         _replace(w, 'Reg', reg)
     if kind == 'number':
@@ -242,7 +255,7 @@ def fr_set_widget_validation(viewlet: str, coord: str, validation: dict[str, Any
             else:
                 n.set(NUMERIC[k], str(number(v, 0 if k == 'decimal_places' else 1, 30, integer=True)))
         if float(n.get('minValue', '-inf')) > float(n.get('maxValue', 'inf')):
-            raise ValueError('min 不能超过 max')
+            raise InputIssue(f'coord {coord_of(c)} min 不能超过 max')
         if n.get('allowNegative') == 'false' and float(n.get('maxValue', 'inf')) < 0:
-            raise ValueError('禁止负数时 max 不能小于 0')
-    return doc.save(output_viewlet, coord=coord_of(c), widget=describe_widget(c))
+            raise InputIssue(f'coord {coord_of(c)} 禁止负数时 max 不能小于 0')
+    return doc.save(output_viewlet, dry_run=dry_run, coord=coord_of(c), widget=describe_widget(c))

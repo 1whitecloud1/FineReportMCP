@@ -43,7 +43,7 @@ _EMPTY_HASH = sha256(b"").hexdigest()
 _STRUCTURAL = {
     "fr_manage_sheets", "fr_manage_report_blocks", "fr_insert_rows", "fr_insert_columns",
     "fr_delete_rows", "fr_delete_columns", "fr_clear_range", "fr_move_range", "fr_copy_range",
-    "fr_find_replace", "fr_rename_dataset", "fr_rename_param", "fr_apply_changeset",
+    "fr_find_replace", "fr_rename_dataset", "fr_rename_param", "fr_apply_changeset", "fr_build_writeback",
 }
 _BINDING = {
     "fr_set_data_column", "fr_set_data_filter", "fr_set_data_group", "fr_set_data_sort",
@@ -60,7 +60,7 @@ class Blocked(Exception):
 
 def active_change(dst):
     change = _active.get()
-    if change and change.tool == "fr_apply_changeset":
+    if change and change.tool in {"fr_apply_changeset", "fr_build_writeback"}:
         scoped = _scoped_settings.get()
         # Only private intermediate files from transactions._staging are exempt.
         if (scoped is not None and scoped is not change.scope and scoped.reportlets_dir

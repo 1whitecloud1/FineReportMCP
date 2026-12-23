@@ -48,7 +48,7 @@ mcp = FastMCP(
     instructions=(
         f"FineReport 本机增强版 {__version__}。用 fr_search_templates 搜索母版，先 inspect 再编辑。"
         f"{tool_guide.SQL_GUIDANCE}"
-        "只调用已注册工具。不确定时先用 fr_tool_help(tool,arguments) 预检，必须传 tool。建表、网格和样式可 dry_run=true 试跑。禁止同名覆盖，编辑时可省略 output_viewlet。核对 S17 字段来源和 S18 汇总粒度，V001 按提示纠正，禁止猜参数重试。"
+        "只调用已注册工具。不确定时先用 fr_tool_help(tool,arguments) 预检，必须传 tool。建表、网格和样式可 dry_run=true 试跑。普通编辑禁止同名覆盖，编辑时可省略 output_viewlet。仅用户明确授权替换或回滚时用 fr_version_cpt 双哈希预检。核对 S17 字段来源和 S18 汇总粒度，V001 按提示纠正，禁止猜参数重试。"
         "本地 FRDemo 用 fr_schema_columns(table) 查字段、fr_db_distinct(table,column) 去重。"
         "db19c、oracle2、dameng 查列用 DBX 的 mcp__dbx__schema_columns(source,owner,table)，失败不得改查本地。"
         "模板传 reportlets 相对路径，CPT 用 fr_inspect_grid，FVS 用 fr_inspect_fvs。"
@@ -72,7 +72,7 @@ mcp = FastMCP(
         "两报表同键用 fr_reconcile_reports。Web 固定行数用 fr_set_production_pagination，填报页面用 fr_set_writeback_page。"
         "按用户表样用 fr_validate_requirements 核对必需列和控件，FRDemo 双层联动再用 fr_test_param_scenarios 试算。"
         "用 fr_preview_verify 验收 CSV。静态通过和快照试算不代表在线预览成功。"
-        "CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback。仅配置，绝不执行提交。"
+        "控件写前先 fr_inspect_cell_properties 查 anchor_coord 及类型，替换前核对事件与字典。更新前用 fr_list_datasets 查源版本，不存在时用 fr_create_dataset。改 SQL 先查 fr_check_dataset_dependencies，D002 须修复字段依赖，禁止只换路径重复调用。主从填报优先 fr_build_writeback 一次配置控件、公式、主键和原生按钮。事件用 fr_set_cell_event，禁止固定行号和轮询覆盖合计。先 fr_audit_writeback、fr_simulate_writeback，再 fr_score_writeback。模拟不等于真实提交。相同错误禁止换文件名重试。CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback，核对完整键及单据过滤。仅配置，绝不执行提交。"
         "CPT 图表用 fr_inspect_chart、fr_list_chart_types 和 fr_create_chart / fr_edit_chart。"
         "CPT 数据列先 fr_inspect_data_column，再用 fr_manage_data_column_batch 预检与另存。"
         "CPT 单元格先 fr_inspect_cell_properties 和 fr_inspect_cell_interactions，悬浮元素先 fr_list_float_elements。"
@@ -450,7 +450,14 @@ def fr_validate_template(viewlet: str, verbose: bool = False) -> dict[str, Any]:
     if "error" in info:
         return {"passed": False, "viewlet": to_viewlet_relpath(target, cfg), "inspect": info}
 
-    return validate_xml_info(info, target, cfg, verbose, enforce_simplicity=True)
+    report = validate_xml_info(info, target, cfg, verbose, enforce_simplicity=True)
+    if target.suffix.lower()=='.cpt':
+        from .writeback_audit import risks
+        from .storage import parse_xml
+        report["business_risks"]=risks(parse_xml(target.read_bytes()))
+        if any(i['level']=='FAIL' for i in report["business_risks"]):
+            report.update(passed=False,status='blocked',next_action='存在填报业务风险，按 business_risks 修复后用 fr_audit_writeback 复核')
+    return report
 
 
 @register
@@ -664,7 +671,13 @@ CELL_TOOLS = (
     cell_rules.fr_manage_cell_conditions,
 )
 
-for tool in (tool_guide.fr_tool_help, fr_schema_columns, fr_db_distinct, *audit_tools.TOOLS, *layout_tools.TOOLS,
+from .writeback_builder import fr_build_writeback, fr_set_cell_event
+from .writeback_audit import fr_audit_writeback, fr_score_writeback
+from .writeback_sim import fr_simulate_writeback
+from .cpt_versions import fr_version_cpt
+
+for tool in (fr_build_writeback, fr_set_cell_event, fr_audit_writeback, fr_score_writeback,
+             fr_simulate_writeback, fr_version_cpt, tool_guide.fr_tool_help, fr_schema_columns, fr_db_distinct, *audit_tools.TOOLS, *layout_tools.TOOLS,
              *production_audit.TOOLS, *production_pages.TOOLS,
              *datasets.TOOLS, *CELL_TOOLS, *column_tools.TOOLS, *chart_tools.TOOLS, *writeback_tools.TOOLS, *param_tools.TOOLS,
              *sheet_tools.TOOLS, *fvs_tools.TOOLS, *exports.TOOLS, *print_tools.TOOLS, *acceptance.TOOLS, *transactions.TOOLS, *online_tools.TOOLS, *publishing.TOOLS, *layouts.TOOLS,

@@ -292,9 +292,10 @@ def fr_set_cell_sort(viewlet: str, coord: str, rules: list[dict[str, str]], head
 
 
 def fr_inspect_cell_properties(viewlet: str, coord: str, sheet: str | None = None, block: int = 0) -> dict:
-    """按坐标查看 CPT 单元格的内容、扩展、父格、样式、形态、排序、控件、字典、校验、条件与超链接。"""
+    """合并区域只读检查自动返回左上角，requested_coord 是原坐标，anchor_coord 为编辑坐标，merged_range 为范围。按坐标查看 CPT 单元格的内容、扩展、父格、样式、形态、排序、控件、字典、校验、条件与超链接。"""
     doc = CPT(viewlet, sheet, block)
-    c = doc.cell(coord)
+    location = {}
+    c = doc.cell(coord, inspection=location)
     value = c.find('O')
     data_column = column_summary(c)
     content = {}
@@ -311,7 +312,7 @@ def fr_inspect_cell_properties(viewlet: str, coord: str, sheet: str | None = Non
         elif value.get('t') not in ('Image','CC','XMLable'):
             content['text'] = text(c, 'O')[:4096]
     return dict(viewlet=doc.rel, sheet=doc.sheet, block=block, coord=coord_of(c), cell=dict(c.attrib), content=content,
-                data_column=data_column,
+                **location, data_column=data_column,
                 properties=_properties(c), sort=_sort(c), style=_style_info(doc.style(c.get('s'))) if 's' in c.attrib else None,
                 display=_display(c), widget=describe_widget(c), conditions=describe_rules(c, False), hyperlinks=describe_rules(c, True))
 

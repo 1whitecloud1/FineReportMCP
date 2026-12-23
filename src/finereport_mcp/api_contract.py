@@ -70,6 +70,28 @@ def _clean(payload, args, cfg):
     return safe(payload)
 
 
+from collections import OrderedDict
+from threading import Lock
+from time import monotonic
+
+_recent = OrderedDict()
+_recent_lock = Lock()
+
+
+def _repeat(name, data):
+    # Only short-lived digests. Changing the destination alone isn't a new edit.
+    trimmed = {k:v for k,v in data.items() if k not in ('output_viewlet','target_viewlet')}
+    key = _hash([name,trimmed])
+    now = monotonic()
+    with _recent_lock:
+        last,count = _recent.pop(key,(0,0))
+        count = count+1 if now-last<300 else 1
+        _recent[key]=(now,count)
+        if len(_recent)>256:
+            _recent.popitem(last=False)
+        return count
+
+
 class RequestBoundary(Middleware):
     """Validate before the framework can coerce false, 0, strings or log bad input."""
     async def on_call_tool(self, context, call_next):
@@ -83,6 +105,8 @@ class RequestBoundary(Middleware):
         except (KeyError, TypeError, ValueError, RecursionError):
             reason = "参数结构无效或嵌套过深"
         if reason:
+            if isinstance(data,dict) and _repeat(request.name, data)>1:
+                reason += "。相同参数重复失败，请先用 fr_tool_help 预检并修改原因，勿只更换输出文件名"
             raise ToolError(tool_guide.error_message(request.name, reason) + "。未执行")
         with request_budget():
             return await call_next(context)
@@ -125,13 +149,21 @@ def register(mcp, fn):
             params = bound.arguments
             cfg = Settings.load()
             with (ChangeSet(name, params) if writer else nullcontext()) as change:
-                result = fn(*args, **kwargs)
+                repeat = _repeat(name, params) if writer and not params.get("dry_run") else 0
+                try:
+                    result = fn(*args, **kwargs)
+                except InputIssue as exc:
+                    if repeat>1:
+                        raise InputIssue(str(exc)+"。重复请求，请按上方原因修改参数，勿只换文件名") from None
+                    raise
                 if change and change.published:
                     result["change_set"] = change.receipt()
                 if change and not change.published and any(
                         isinstance(d, dict) and d.get("field") == "source_modified"
                         for d in result.get("changed_outside_request", [])):
                     result["code"] = "P002"
+            if change and (repeat>1 or (change.published and change.source_hash==change.output_hash)):
+                result["edit_advice"]="重复请求或内容无变化。先检查上次输出和差异，勿仅更换目标名，主从表多项修改可用 fr_build_writeback"
             return dict(_clean(result, params, cfg), schema_version=SCHEMA)
         except Blocked as exc:
             return dict(ok=False, code=exc.code, status="blocked", error=str(exc), schema_version=SCHEMA)

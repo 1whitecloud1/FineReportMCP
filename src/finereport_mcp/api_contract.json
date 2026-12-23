@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -471,14 +471,16 @@
       ]
     },
     "fr_copy_dataset": {
-      "input_sha256": "f3e57b6ea6b67f087a861233194f7c8b5ad14b6b828713b9b5def4fe34c61391",
+      "input_sha256": "61cda39f97fa81464960dda26c647f591de2fb3cefd5a2d757ca3bb134c89037",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "bytes_written",
         "change_set",
         "copied",
         "copied_from",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -596,13 +598,15 @@
       "input_sha256_110": "d99e07180a32c4db16fce8d6ff594247a15d402acd16003e274cff1d6b697acc"
     },
     "fr_create_dataset": {
-      "input_sha256": "3c0da30c0163dc02427aa8ddc53539dd41120d9515f3ccb489d5158cf8152d64",
+      "input_sha256": "74d533cfe3c88e0b50b0d664086c50e32c277b5411431182299eb834260f39c1",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "bytes_written",
         "change_set",
         "dataset",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -718,14 +722,16 @@
       "input_sha256_110": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a"
     },
     "fr_delete_dataset": {
-      "input_sha256": "4b54859b44be460a9316ff92cc1a7b74cfa39a9ffc15c337fe075cafa5ed37db",
+      "input_sha256": "b6136c1eed0d789601a29fcf33fd829ad379e3cc9a468e057fcc914ed0f6b90c",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
         "blocked_by_dependencies",
+        "bytes_written",
         "change_set",
         "deleted",
+        "dry_run",
         "ok",
         "output_viewlet",
         "reference_count",
@@ -1424,6 +1430,7 @@
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "anchor_coord",
         "block",
         "cell",
         "conditions",
@@ -1432,7 +1439,9 @@
         "data_column",
         "display",
         "hyperlinks",
+        "merged_range",
         "properties",
+        "requested_coord",
         "schema_version",
         "sheet",
         "sort",
@@ -2461,12 +2470,14 @@
       ]
     },
     "fr_rename_dataset": {
-      "input_sha256": "15b1ece74ffee099df6881550b469d38039eea5d6095a783e5a1b492c9e5dd84",
+      "input_sha256": "302e09bf9475c545ee5067d0054d3a44cfcd3d8e63b0c4afcfaa4ca05d33ba42",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "bytes_written",
         "change_set",
+        "dry_run",
         "name",
         "ok",
         "output_viewlet",
@@ -2688,14 +2699,16 @@
       "input_sha256_110": "76c0fe3e4bdd3a2f1e345fae4750bb6c6e61d06076349138ef275a12202d2225"
     },
     "fr_set_cell_widget": {
-      "input_sha256": "d7335064959b3ed415d5ac2cb95ceb72dc0b14340b4bc036faef9d82b87b7440",
+      "input_sha256": "4f2d308809ebfe0bf765685d12309f086b24ec6a9ff3e42fde09c699defd0ee4",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
         "block",
+        "bytes_written",
         "change_set",
         "coord",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -3283,14 +3296,16 @@
       "input_sha256_110": "5f09a04928fe7ca999c2f53743f68146df788b720f70477f15523c8f2f8f47cc"
     },
     "fr_set_widget_dictionary": {
-      "input_sha256": "144ca172b05fe9ad6de0238fb5774d93d204613794c5ed47220268fc7ca15139",
+      "input_sha256": "e0d636eb2afcc26fec847523ce168f600e1c816021be108b739e66431c962215",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
         "block",
+        "bytes_written",
         "change_set",
         "coord",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -3302,14 +3317,16 @@
       "input_sha256_110": "31819a24c2838cdd96e3c8983fafc47aeb33c2f505f897696e00bd360b34c1a8"
     },
     "fr_set_widget_validation": {
-      "input_sha256": "86faea15ccb1b051e2eccb2560b170e048da591f05a5ea66478e9f0cf701c73f",
+      "input_sha256": "2cfdda98bdd624078e6dc8e45af6e4580d04c2b22fb6084293db5e1fbac9b1ec",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
         "block",
+        "bytes_written",
         "change_set",
         "coord",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -3321,7 +3338,7 @@
       "input_sha256_110": "38df4eb189d1773002da7165f955cdca52bd511ff6381ae3c00c6e92247d04b6"
     },
     "fr_set_writeback": {
-      "input_sha256": "e16c6091cc9318f09d38dc87fa07a96aacd7edc9d5b6937bfc87b964762a2e0b",
+      "input_sha256": "122ca8c7e5d63397ee127040b552cb39e8f29648d47ba382f532e849c36b6e68",
       "stability": "stable",
       "legacy": false,
       "since_018": true,
@@ -3471,23 +3488,27 @@
         "example",
         "field_checks",
         "input_schema",
+        "location",
         "matches",
         "next_action",
         "ok",
         "schema_version",
         "scope",
         "tool",
-        "valid"
+        "valid",
+        "warnings"
       ]
     },
     "fr_update_dataset": {
-      "input_sha256": "b5d4b6d367eb7a6c9ac87d0703bec8c2c9365199ed09a0d6529f3d66867fdea3",
+      "input_sha256": "40e96662ec135505e6c3e5d763b967978604cabc4dc574a1335b56e2ec163dc7",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "bytes_written",
         "change_set",
         "dataset",
+        "dry_run",
         "ok",
         "output_viewlet",
         "schema_version",
@@ -3739,7 +3760,7 @@
       ]
     },
     "fr_validate_writeback": {
-      "input_sha256": "ca8050721bad35d8eba179a41be553487b03365d8657b550076d4285df38e10d",
+      "input_sha256": "104c4d609178e78b4a0985caae4eba45a8bf87a5bdcc86d06cd55de45efdecf9",
       "stability": "stable",
       "legacy": false,
       "since_018": true,
@@ -3760,7 +3781,8 @@
         "status",
         "submit_executed",
         "warnings"
-      ]
+      ],
+      "input_sha256_110": "ca8050721bad35d8eba179a41be553487b03365d8657b550076d4285df38e10d"
     },
     "fr_visual_compare": {
       "input_sha256": "1c2d4f73b34c06f1f76cc36787242f2a629c65889f50fa7a503c0012098a9cee",
@@ -3776,6 +3798,125 @@
         "schema_version",
         "status",
         "total"
+      ]
+    },
+    "fr_build_writeback": {
+      "input_sha256": "e4725888eaebb437971986041e3188f631205f37eb4c10c8a18919168becd571",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business_risks",
+        "change_set",
+        "dry_run",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed",
+        "warnings",
+        "writeback"
+      ]
+    },
+    "fr_set_cell_event": {
+      "input_sha256": "3745646a7c81b20f76c3f11d4f7bc749b14748101f2f2ab8cca84ff221dc9c8f",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business_risks",
+        "change_set",
+        "dry_run",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed",
+        "warnings"
+      ]
+    },
+    "fr_audit_writeback": {
+      "input_sha256": "ca8050721bad35d8eba179a41be553487b03365d8657b550076d4285df38e10d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business_risks",
+        "issues",
+        "mapping_passed",
+        "ok",
+        "passed",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed",
+        "warnings"
+      ]
+    },
+    "fr_simulate_writeback": {
+      "input_sha256": "4f92669ea31017e6caf9db6fece7a8894b13bb79087809db7d99176797dcff49",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business_risks",
+        "cases",
+        "ok",
+        "passed",
+        "reference_matched",
+        "runtime_verified",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed"
+      ]
+    },
+    "fr_score_writeback": {
+      "input_sha256": "3fdcb7a5ca1792ecea05c705ed49f3469ae164e1d3a4d381b2f479fcd47c32ee",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "accepted",
+        "ok",
+        "rubric",
+        "runtime_max",
+        "runtime_score",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "static_max",
+        "static_score",
+        "status",
+        "submit_executed"
+      ]
+    },
+    "fr_version_cpt": {
+      "input_sha256": "b524c504fc2d0996502474a12c2d11f88fd56df4da9f4bc333c60772942b5ce4",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "backup_id",
+        "backups",
+        "dry_run",
+        "expected_candidate_sha256",
+        "expected_target_sha256",
+        "ok",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "submit_executed",
+        "target_viewlet"
       ]
     }
   }

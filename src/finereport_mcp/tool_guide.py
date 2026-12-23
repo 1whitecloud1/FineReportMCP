@@ -55,6 +55,10 @@ EXAMPLES = {
     "fr_reconcile_reports": {"viewlet":"B.cpt","reference_viewlet":"A.cpt","keys":["d.订单ID","产品ID"],
                              "reference_keys":["订单ID","产品ID"]},
     "fr_set_production_pagination": {"viewlet":"example.cpt","fixed_rows":30,"horizontal_center":True},
+    "fr_set_cell_event":{"viewlet":"events.cpt","coord":"B2","event":"stopedit","js":"var value=this.getValue();","dry_run":True},
+    "fr_build_writeback":{"viewlet":"grid.cpt","output_viewlet":"reviewed.cpt","form":{"toolbar":{"verify":True,"submit":True},"row_buttons":[{"coord":"C2","target":"A2","action":"append"}]}},
+    "fr_simulate_writeback":{"viewlet":"example.cpt","snapshot":{"lines":{"L11":{"price":"12.345","ordered":100,"other":75}}},"cases":[{"action":"new","id":"Q1","operations":[{"op":"add","values":{"line":"L11","lot":"A","qty":26,"reject":0}}],"expect":"reject"}]},
+    "fr_version_cpt":{"viewlet":"example.cpt","action":"replace","candidate":"review.cpt","dry_run":True},
     "fr_set_writeback_page": {"viewlet":"example.cpt","unload_check":True,"toolbar":{"append":True,"delete":True}},
     "fr_test_param_scenarios": {"viewlet": "example.cpt", "parent": "classno", "child": "studentno", "dataset": "ds1"},
     "fr_validate_sql_simplicity": {"sql": "SELECT\n    CLASSNO,\n    STUDENTNO,\n    NAME,\n    COURSE,\n    GRADE\nFROM STSCORE\nWHERE CLASSNO='${classno}'"},
@@ -152,6 +156,10 @@ def _submitted_sql(name, data):
 
 
 def _hint(name, data):
+    if name in {"fr_set_cell_widget","fr_set_widget_dictionary","fr_set_widget_validation","fr_inspect_cell_properties"}:
+        return "请核对 sheet、block、coord 与已有控件类型。用 fr_inspect_grid 确定合并区域左上角"
+    if name in DATASET_TRIALS:
+        return "请用 fr_list_datasets 确认源版本和名称，fr_inspect_dataset 核对数据集类型及绑定字段"
     if name in ("fr_db_probe", "fr_schema_columns", "fr_db_distinct", "fr_db_dry_run"):
         if _dbx_request(data):
             return DBX_HINT
@@ -390,6 +398,20 @@ def diagnose(name, data, *, preflight=False, checks=None):
             return _nested_error(error)
         if issue := _target_issue(name, data, schema):
             return issue
+        if preflight and name == "fr_patch_dataset_sql" and data["viewlet"].lower().endswith(".cpt"):
+            from .datasets import Template, _column_sites
+            from .column_refs import validate_projection
+            from .sql_layout import format_dataset_sql
+            try:
+                doc = Template(data["viewlet"])
+            except (OSError, ValueError, SyntaxError):
+                return "P001 请核对源模板路径和格式"
+            node = doc.get(data["dataset_name"]).find("Query")
+            if node is None:
+                return "该数据集没有 Query，请先用 fr_inspect_dataset 核对类型"
+            sites = _column_sites(doc)
+            node.text = format_dataset_sql(data["new_sql"]) if data.get("sql_mode", "dataset") == "dataset" else data["new_sql"]
+            validate_projection(doc.root, data["dataset_name"], sites)
         if name in ("fr_edit_cpt_grid", "fr_set_cell_style"):
             cfg = Settings.load()
             if cfg.reportlets_dir:
@@ -417,27 +439,86 @@ def _suggest(name):
 
 
 def error_message(name, reason):
-    if reason.startswith(("P001 ", "S17 ", "S18 ", "D003 ")):
+    if reason.startswith(("P001 ", "S17 ", "S18 ", "D003 ", "W001 ", "D002 ")):
         code, detail = reason.split(" ", 1)
         return f"{code} {name}，{detail}"
     return f'V001 unexpected input: {name}，{reason}。可调用 fr_tool_help({{"tool":"{name}"}}) 查看声明'
 
 
-def _trial(name, arguments):
-    """Only allow implementations with a verified no-publish branch."""
-    from . import server, cells
-    implementations = {"fr_build_cpt": server.fr_build_cpt, "fr_edit_cpt_grid": server.fr_edit_cpt_grid,
-                       "fr_set_cell_style": cells.fr_set_cell_style}
+DATASET_TRIALS = {"fr_create_dataset", "fr_update_dataset", "fr_delete_dataset", "fr_rename_dataset",
+                  "fr_copy_dataset"}
+WRITEBACK_TRIALS = {"fr_set_writeback", "fr_manage_writeback_fields", "fr_set_writeback_keys",
+                    "fr_set_writeback_type", "fr_set_report_validation", "fr_manage_submit_events",
+                    "fr_set_writeback_page", "fr_set_production_pagination", "fr_build_writeback", "fr_set_cell_event", "fr_version_cpt"}
+TRIALS = DATASET_TRIALS | WRITEBACK_TRIALS | {
+    "fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style", "fr_set_cell_widget",
+    "fr_set_widget_dictionary", "fr_set_widget_validation", "fr_inspect_cell_properties",
+    "fr_validate_writeback", "fr_inspect_dataset",
+}
+
+
+def _trial(name, arguments, result):
+    """Explicit allowlist. Never forward user flags that would publish or probe."""
+    from . import server, cells, cell_widgets, datasets, writeback_tools, production_pages
     try:
-        outcome = implementations[name](**dict(arguments, dry_run=True))
+        if name == "fr_inspect_cell_properties":
+            info = cells.fr_inspect_cell_properties(**arguments)
+            result["location"] = {k: info[k] for k in ("requested_coord", "anchor_coord", "merged_range")}
+            return None
+        if name == "fr_inspect_dataset":
+            datasets.Template(arguments["viewlet"]).get(arguments["dataset_name"])
+            result["scope"] = "已核实模板中的数据集名称，未执行列探查或查询"
+            return None
+        if name == "fr_create_dataset" and arguments["kind"] == "example":
+            datasets.Template(arguments["viewlet"]).available(arguments["dataset_name"])
+            result["scope"] = "仅核实声明与数据集名称是否可用，未读取样本数据"
+            return None
+        if name == "fr_validate_writeback":
+            outcome = writeback_tools.fr_validate_writeback(**arguments)
+        else:
+            module = next(m for m in (server, cells, cell_widgets, datasets, writeback_tools, production_pages)
+                          if hasattr(m, name))
+            outcome = getattr(module, name)(**dict(arguments, dry_run=True))
+        findings = [v for v in outcome.get("warnings", []) if isinstance(v,str) and
+                    re.match(r"^W10[1-7] ",v)]
+        if findings:
+            result["warnings"] = findings[:20]
     except InputIssue as exc:
         return str(exc)
-    except (FileNotFoundError, FileExistsError, OSError):
+    except FileNotFoundError:
+        return "P001 文件不存在，请用 fr_search_templates 核对源路径及扩展名"
+    except (FileExistsError, OSError):
         return "P001 请核对源模板、目标是否已被占用以及目录权限"
+    except SyntaxError:
+        return "V001 源模板结构无法读取，请核对 XML 与文件类型"
     except (TypeError, KeyError, IndexError, AttributeError, ValueError, OverflowError, RecursionError):
         return _hint(name, arguments)
     if outcome.get("ok"):
         return None
+    if outcome.get("blocked_by_dependencies"):
+        return "dataset_name 存在引用或依赖无法确定，先用 fr_check_dataset_dependencies 核对"
+    if outcome.get("code") == "P002":
+        return "P002 源版本已变化，请重新检查模板版本和 expected_source_sha256"
+    if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt"):
+        return str(outcome.get("error","填报预检未通过"))[:320]
+    if name in WRITEBACK_TRIALS or name == "fr_validate_writeback":
+        for risk in outcome.get("business_risks",[]):
+            if risk["level"]=="FAIL":
+                return "{code} {location} {reason}。{fix}".format(**risk)
+        report = outcome.get("writeback", outcome)
+        messages = [*report.get("issues", []), *(i for s in report.get("sheets", []) for i in s.get("issues", []))]
+        if any(str(message).startswith("W107 ") for message in messages + list(report.get("warnings", []))):
+            return "W107 当前模板没有填报提交器，请用 fr_set_writeback 配置后复验"
+        for token, hint in (("复合键", "relations 需要逐列声明主表复合键"),
+                            ("主键格", "同表明细必须引用相同的主键格或参数"),
+                            ("提交器排在", "请检查提交顺序，新增先单头，删除先明细"),
+                            ("匹配键", "keys 需要匹配 catalog 中完整的主键或唯一键"),
+                            ("目标字段", "fields 中存在 catalog 未声明的列"),
+                            ("单元格", "fields 引用不存在或不唯一的单元格"),
+                            ("连接", "请核对 catalog 连接、表和主明细关系")):
+            if any(token in str(i) for i in messages):
+                return "W001 " + hint
+        return "填报或页面预检未通过，请核对工作表、字段配置与声明，查看对应工具的详细校验结果"
     if outcome.get("blocked_by_gate"):
         issues = outcome.get("gate", {}).get("issues", [])
         codes = [i["code"] for i in issues if i.get("level") == "FAIL" and re.fullmatch(r"[A-Z]\d{1,4}", str(i.get("code")))]
@@ -468,9 +549,12 @@ def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
     if arguments is not None:
         checks = {}
         reason = diagnose(name, arguments, preflight=True, checks=checks)
-        if not reason and name in ("fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style") and Settings.load().reportlets_dir:
-            reason = _trial(name, arguments)
-            result["scope"] = "已用相同参数在内存试跑，未写文件。目标占用和源版本将在发布时重新检查"
+        if not reason and name in TRIALS:
+            if Settings.load().reportlets_dir:
+                result["scope"] = "根据实际模板在内存检查，未写文件或执行提交。发布时重新检查源版本和输出路径"
+                reason = _trial(name, arguments, result)
+            else:
+                reason = "P001 未配置模板目录，无法核实模板状态，请检查 FR_REPORTLETS_DIR 或 FR_HOME"
         if checks:
             result["field_checks"] = checks
         result.update(valid=not reason, ok=not reason)

@@ -1,6 +1,8 @@
 """FineReport dataset operations. Each mutation publishes one checked, independent template."""
 from __future__ import annotations
 
+from .input_checks import InputIssue
+
 from contextlib import closing
 from copy import deepcopy
 import re
@@ -105,18 +107,23 @@ def _parameters(td, specs, procedure=False):
 
 def _query(td, spec, cfg, creating):
     procedure = kind(td) == 'procedure'
+    if 'sql' in spec and not isinstance(spec['sql'], str):
+        raise InputIssue('sql 必须是非空字符串')
     sql = spec.get('sql', _text(td, 'Query')).strip()
     if not procedure and 'sql' in spec:
         sql = format_dataset_sql(sql)
     if not sql:
-        raise ValueError('缺少 sql')
+        raise InputIssue('缺少 sql，请传非空查询')
     if procedure:
         if not re.fullmatch(r'\{?\s*call\s+[\w.]+\s*\(\s*(?:\?\s*(?:,\s*\?\s*)*)?\)\s*\}?', sql, re.I) or sql.startswith('{') != sql.endswith('}'):
             raise ValueError('请提供 CALL 过程名(?,?) 格式，仅配置，不执行')
         if creating:
             td.insert(0, XML.Element('ResultNames'))
     else:
-        assert_readonly(sql)
+        try:
+            assert_readonly(sql)
+        except ValueError:
+            raise InputIssue('sql 需要单条只读 SELECT 或 WITH 查询，请核对写操作关键字和多语句') from None
         if not re.match(r'^(select|with)\b', sql, re.I):
             raise ValueError('只支持 SELECT 或 WITH 查询')
     if not procedure:
@@ -125,13 +132,13 @@ def _query(td, spec, cfg, creating):
             _parameters(td, spec.get('params', required))
         missing = set(required) - {p['name'] for p in _params(td)}
         if missing:
-            raise ValueError('请在 params 中声明新增的 SQL 参数 ' + ', '.join(sorted(missing)))
+            raise InputIssue('请在 params 中声明新增的 SQL 参数，修改查询时同时传 changes.params')
     if creating:
         XML.SubElement(td, 'Attributes', maxMemRowCount='-1')
     if creating or 'database_name' in spec:
         connection = child(td, 'Connection')
         if not creating and connection.get('class') != 'com.fr.data.impl.NameDatabaseConnection':
-            raise ValueError('只支持切换命名连接')
+            raise InputIssue('database_name 只支持切换命名连接')
         connection.set('class', 'com.fr.data.impl.NameDatabaseConnection')
         _put(connection, 'DatabaseName', checked_name(spec.get('database_name', 'FRDemo')))
     _put(td, 'Query', sql)
@@ -273,7 +280,10 @@ SUPPORTED = {'embedded': {'columns', 'rows'}, 'sql': {'database_name', 'sql', 'p
 def _apply(doc, td, spec, creating):
     which = kind(td)
     if which not in SUPPORTED or not spec or set(spec) - SUPPORTED[which]:
-        raise ValueError(f'{which} 需要以下字段中的有效配置 {sorted(SUPPORTED.get(which, []))}')
+        field = 'spec' if creating else 'changes'
+        if which not in SUPPORTED:
+            raise InputIssue(f'{field} 不支持此类型，请先调用 fr_inspect_dataset')
+        raise InputIssue(f'{field} 需要非空的 {which} 配置，允许字段 ' + '、'.join(sorted(SUPPORTED[which])))
     if which in ('sql', 'procedure'):
         _query(td, spec, doc.cfg, creating)
     elif which == 'embedded':
@@ -312,6 +322,12 @@ def _apply(doc, td, spec, creating):
     _validate_graph(doc, td.get('name'))
 
 
+def _scope_warning(doc, td):
+    from .validators.write_scope import scope_warning
+    if hint := scope_warning(_text(td, 'Query')):
+        doc.warnings.append(hint)
+
+
 def _create(doc, name, which, spec, output, **save_options):
     doc.available(name)
     if which == 'example':
@@ -331,11 +347,13 @@ def _create(doc, name, which, spec, output, **save_options):
         which = 'embedded'
         doc.warnings.append('已导入 FRDemo 样本快照，不随演示库更新')
     if which not in SUPPORTED:
-        raise ValueError('不支持的数据集类型 ' + which)
+        raise InputIssue('kind 可选 ' + '、'.join(SUPPORTED) + '、example')
     td = XML.SubElement(doc.mapping, 'TableData', {'name': name, 'class': CLASSES[which]})
     if which != 'excel':
         XML.SubElement(td, 'Desensitizations', desensitizeOpen='false')
     _apply(doc, td, spec, True)
+    if which == 'sql':
+        _scope_warning(doc, td)
     return doc.save(output, dataset=describe(td, True), **save_options)
 
 
@@ -357,26 +375,31 @@ def fr_inspect_dataset(viewlet: str, dataset_name: str, probe_columns: bool = Fa
 
 
 def fr_create_dataset(viewlet: str, dataset_name: str, kind: str, spec: dict[str, Any],
-                      output_viewlet: str | None = None) -> dict:
-    """向已有模板新增数据集并另存。kind 为 sql(sql,database_name,params)、embedded(columns,rows)、excel(file_path,header)、
+                      output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """先用 fr_list_datasets 核对版本和名称，dry_run=true 仅试改。向已有模板新增数据集并另存。kind 为 sql(sql,database_name,params)、embedded(columns,rows)、excel(file_path,header)、
     example(table,limit) 从 FRDemo 提取内置样本、tree(source,id_field,parent_field)、relation(sources,conditions)、union(sources)、program(class_name,params)、procedure(sql,database_name,params)。
     列可写名称或 {name,type}。程序及存储过程只配置，不执行。"""
-    return _create(Template(viewlet), dataset_name, kind, spec, output_viewlet)
+    return _create(Template(viewlet), dataset_name, kind, spec, output_viewlet, dry_run=dry_run)
 
 
 def fr_update_dataset(viewlet: str, dataset_name: str, changes: dict[str, Any],
-                      output_viewlet: str | None = None) -> dict:
-    """按原类型局部修改数据集并另存，changes 使用 fr_create_dataset 的 spec 字段。重命名用 fr_rename_dataset。"""
+                      output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """先用 fr_list_datasets 核对版本和名称，dry_run=true 仅试改。修改 SQL 前先用 fr_check_dataset_dependencies 核对原字段，D002 不能靠换输出路径解决。按原类型局部修改数据集并另存，changes 使用 fr_create_dataset 的 spec 字段。重命名用 fr_rename_dataset。"""
     doc = Template(viewlet)
     td = doc.get(dataset_name)
     sites = _column_sites(doc) if 'sql' in changes else []
+    old_sql = _text(td, "Query") if "sql" in changes else ""
     _apply(doc, td, changes, False)
+    if 'sql' in changes and kind(td) == 'sql':
+        _scope_warning(doc, td)
+        from .validators.write_scope import changed_scope
+        doc.warnings.extend(changed_scope(old_sql, _text(td, "Query")))
     if sites:
         from .column_refs import validate_projection
         validate_projection(doc.root, dataset_name, sites)
     if doc.refs(dataset_name):
         doc.warnings.append('该数据集有引用，请复核输出字段与原有绑定是否一致')
-    return doc.save(output_viewlet, dataset=describe(td, True))
+    return doc.save(output_viewlet, dry_run=dry_run, dataset=describe(td, True))
 
 
 def _column_sites(doc):
@@ -419,8 +442,8 @@ def fr_check_dataset_dependencies(viewlet: str, dataset_name: str | None = None,
             'scope': '本模板静态引用，无法推断动态脚本拼接、跨文件引用或第三方插件', 'warnings': doc.warnings}
 
 
-def fr_delete_dataset(viewlet: str, dataset_name: str, output_viewlet: str | None = None) -> dict:
-    """检查当前模板引用后另存删除版。仍有引用时拒绝写入，原文件不变。"""
+def fr_delete_dataset(viewlet: str, dataset_name: str, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """先用 fr_list_datasets 核对版本和名称，dry_run=true 仅试改。检查当前模板引用后另存删除版。仍有引用时拒绝写入，原文件不变。"""
     doc = Template(viewlet)
     td = doc.get(dataset_name)
     refs = doc.refs(dataset_name)
@@ -428,28 +451,28 @@ def fr_delete_dataset(viewlet: str, dataset_name: str, output_viewlet: str | Non
         return {'ok': False, 'blocked_by_dependencies': True, 'reference_count': len(refs), 'references': refs[:100],
                 'warnings': doc.warnings}
     doc.mapping.remove(td)
-    return doc.save(output_viewlet, deleted=dataset_name)
+    return doc.save(output_viewlet, dry_run=dry_run, deleted=dataset_name)
 
 
-def fr_rename_dataset(viewlet: str, dataset_name: str, new_name: str, output_viewlet: str | None = None) -> dict:
-    """另存并同步修改数据集名、静态公式、单元格、图表、字典、树和大屏数据绑定。"""
+def fr_rename_dataset(viewlet: str, dataset_name: str, new_name: str, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """先用 fr_list_datasets 核对版本和名称，dry_run=true 仅试改。另存并同步修改数据集名、静态公式、单元格、图表、字典、树和大屏数据绑定。"""
     doc = Template(viewlet)
     td = doc.get(dataset_name)
     doc.available(new_name)
     if doc.refs(new_name):
-        raise ValueError('目标名称已有外部引用，不能遮蔽原有绑定')
+        raise InputIssue('new_name 已有外部引用，不能遮蔽原有绑定')
     hits = doc.refs(dataset_name, new_name)
     td.set('name', new_name)
     if _text(td, 'DSName') == dataset_name:
         _put(td, 'DSName', new_name)
     if doc.refs(dataset_name) or doc.warnings:
         raise ValueError('有无法可靠更新的引用，未写入')
-    return doc.save(output_viewlet, previous=dataset_name, name=new_name, updated_count=len(hits), updated=hits[:100])
+    return doc.save(output_viewlet, dry_run=dry_run, previous=dataset_name, name=new_name, updated_count=len(hits), updated=hits[:100])
 
 
 def fr_copy_dataset(source_viewlet: str, target_viewlet: str, dataset_name: str, new_name: str | None = None,
-                    include_dependencies: bool = True, output_viewlet: str | None = None) -> dict:
-    """将数据集复制至目标模板的新版，可跨 CPT/FRM/FVS。默认递归复制树和关联的来源，重名冲突时停止。"""
+                    include_dependencies: bool = True, output_viewlet: str | None = None, dry_run: bool = False) -> dict:
+    """先用 fr_list_datasets 核对版本和名称，dry_run=true 仅试改。将数据集复制至目标模板的新版，可跨 CPT/FRM/FVS。默认递归复制树和关联的来源，重名冲突时停止。"""
     src = Template(source_viewlet)
     dst = Template(target_viewlet, src.cfg)
     copied = []
@@ -475,7 +498,7 @@ def fr_copy_dataset(source_viewlet: str, target_viewlet: str, dataset_name: str,
         dst.mapping.append(clone)
         copied.append(dest)
     copy(dataset_name, new_name or dataset_name, ())
-    return dst.save(output_viewlet, copied=copied, copied_from=src.rel)
+    return dst.save(output_viewlet, dry_run=dry_run, copied=copied, copied_from=src.rel)
 
 
 def fr_preview_dataset(viewlet: str, dataset_name: str, params: dict[str, Any] | None = None,

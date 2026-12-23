@@ -378,7 +378,7 @@ def inspect_xml_bytes(path: Path, raw: bytes, reportlets_dir: Path | None = None
             ev = lst.attrib.get("event", "")
             js_el = lst.find("JavaScript")
             content_el = js_el.find("Content") if js_el is not None else lst.find("Content")
-            js_text = (content_el.text or "").strip() if content_el is not None else ""
+            js_text = (content_el.text or "").strip().replace("]A", "]") if content_el is not None else ""
             if ev or js_text:
                 listeners.append({"event": ev, "js": js_text})
                 js_events.append(
@@ -414,7 +414,7 @@ def inspect_xml_bytes(path: Path, raw: bytes, reportlets_dir: Path | None = None
         content_el = lst.find("./JavaScript/Content")
         if content_el is None:
             content_el = lst.find("Content")
-        js_text = (content_el.text or "").strip() if content_el is not None else ""
+        js_text = (content_el.text or "").strip().replace("]A", "]") if content_el is not None else ""
         if js_text:
             js_events.append(
                 {
