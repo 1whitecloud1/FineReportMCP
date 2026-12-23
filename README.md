@@ -4,7 +4,7 @@
 
 ## Windows 安装
 
-[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.2.0/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
+[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.3.0/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
 
 ```powershell
 .\FineReport-MCP.exe init
@@ -15,7 +15,7 @@
 
 ## 使用示例
 
-- 建一张单头和明细联动的填报表，检查增删行、重复批次和超收。
+- 做一张费用报销单，按部门检查预算上限，分别测试刚好用完和超出一元。
 - 按班级和学号分组，科目横向展开，做一张成绩交叉表。
 - 检查班级和学号的下拉框联动，看看多选时有没有漏数据。
 - 查帆软官方教程，找出 SUMIFS 的用法和原文链接。

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FineReport MCP 1.2.0 macOS / Linux 一键安装与配置脚本
+# FineReport MCP 1.3.0 macOS / Linux 一键安装与配置脚本
 set -euo pipefail
 
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

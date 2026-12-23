@@ -17,7 +17,7 @@ def verify(folder):
     if os.name != "nt":
         raise SystemExit("Windows source installer verification requires Windows")
     dist = ROOT / "dist"
-    archive = folder.resolve() / "finereport-mcp-1.2.0-source.zip"
+    archive = folder.resolve() / "finereport-mcp-1.3.0-source.zip"
     if dist.resolve() != dist or not archive.resolve().is_relative_to(dist) or archive.resolve() != archive:
         raise ValueError("use the locally built archive, not a link")
     with TemporaryDirectory(prefix=".s-", dir=dist) as tmp:
@@ -54,7 +54,7 @@ def verify(folder):
                 raise SystemExit(1)
             assert py.is_file() and not (staged / ".venv").exists()
             assert not (staged / ".env").exists() and not (profile / "codex").exists()
-            run_clean([py, "-B", "-c", "import finereport_mcp as m; assert m.__version__=='1.2.0'"],
+            run_clean([py, "-B", "-c", "import finereport_mcp as m; assert m.__version__=='1.3.0'"],
                       profile, env, timeout=30)
 
         doctor([os.environ["COMSPEC"], "/d", "/c", "setup.cmd --doctor"])

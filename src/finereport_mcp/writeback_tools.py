@@ -138,7 +138,7 @@ def fr_set_writeback_type(viewlet: str, sheet: str, submitter: str, mode: str,
 def fr_set_report_validation(viewlet: str, sheet: str, rules: list[dict[str,Any]],
                        catalog: list[dict[str,Any]], output_viewlet: str | None=None,
                        dry_run: bool=False, expected_source_sha256: str | None=None) -> dict:
-    """配置数值比较或非空校验：{name,cell,operator,value?,message}；按名称移除指定规则用 action=remove。"""
+    """配置原生校验 {name,cell,operator,message}。比较可传 value 或 other 格。required_if/empty_if 传 when={cell,op,value}，date_range 传 start 格、end 格或 today。normalized、not_empty、allowed 加 values、block_if 加 op 和 value、group_sum/unique/sum_limit 见 fr_set_group_validation。按名移除用 action=remove。"""
     op=dict(sheet=sheet,validators=rules)
     return _save(viewlet,[op],catalog,None,output_viewlet,dry_run,expected_source_sha256)
 

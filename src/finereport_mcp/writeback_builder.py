@@ -188,7 +188,7 @@ p._mcpRowMax=max;"""%(widget,seed,x,"0" if event=="afterload" else "p._mcpRowMax
 
 
 def _configure(doc, form, catalog, relations):
-    keys(form,{"widgets","formulas","events","readonly","linkages","row_key","row_buttons","toolbar",
+    keys(form,{"widgets","formulas","events","readonly","linkages","row_key","row_buttons","toolbar","normalize","clear_when_zero",
                "submitters","order","validators","unload_check"},"form")
     for n,item in enumerate(_list(form,"widgets")):
         keys(item,{"coord","widget_type","options","replace","dictionary"},f"widgets[{n}]")
@@ -223,6 +223,29 @@ def _configure(doc, form, catalog, relations):
         _event(doc,item)
     for item in _list(form,"linkages"):
         _link(doc,item)
+    for ref in _list(form,"normalize"):
+        ref=address(ref)
+        widget=doc.cell(ref).find('Widget')
+        if widget is None or not widget.get('class','').endswith(('.TextEditor','.TextArea')):
+            raise ValueError('normalize 需要文本控件 '+ref)
+        _event(doc,dict(coord=ref,event='stopedit',js=(
+            "var v=this.getValue(); if(v!=null){var s=String(v).trim().toUpperCase();"
+            "if(s!==String(v)){this.setValue(s);}}")))
+    for item in _list(form,'clear_when_zero'):
+        keys(item,{'coord','clear'},'clear_when_zero')
+        ref=address(item.get('coord'))
+        col,row=parse_a1(ref)
+        parts=[]
+        for name in _list(item,'clear'):
+            x,y=parse_a1(address(name))
+            if x==col or y!=row or doc.cell(name).find('Widget') is None:
+                raise ValueError('清零时只能清理同行的其他输入格')
+            parts.append(f'_g().setCellValue(0,{x},r,"");')
+        if not parts or len(doc.root.findall('Report'))!=1:
+            raise ValueError('清零联动需要单工作表和非空 clear')
+        _event(doc,dict(coord=ref,event='stopedit',js=(
+            "var v=this.getValue();if(v!=null && String(v).trim()!=='' && Number(v)===0){"
+            "var r=FR.cellStr2ColumnRow(this.options.location).row;"+''.join(parts)+"}")))
     if "row_key" in form:
         if len(doc.root.findall('Report'))!=1:
             raise ValueError('自动行键目前仅支持单工作表')
@@ -245,7 +268,7 @@ def fr_build_writeback(output_viewlet: str | None, form: dict[str,Any], viewlet:
                        spec: dict[str,Any] | None=None, sheet: str | None=None,
                        catalog: list[dict[str,Any]] | None=None, relations: list[dict[str,Any]] | None=None,
                        dry_run: bool=True, expected_source_sha256: str | None=None) -> dict:
-    """原子构建主从填报，默认预检。新建传 fr_build_cpt 的 spec，修改传 viewlet，二选一。form 可传 widgets:[{coord,widget_type,options?,dictionary?,replace?}]、formulas:[{coord,formula,parent?,replace?}]、events:[{coord,event,js,replace?} 或 {page:true,event,js}]、readonly:[{coord,when:{formula}}]、linkages:[{coord,clear:["D6","G6"]}]、row_key:{anchor:"B6",coord:"P6",max_cell:"B4"}、row_buttons:[{action:"append"或"delete",coord,target}]、toolbar:{submit:true,verify:true}、unload_check、submitters/order/validators 同 fr_set_writeback。主从请传 catalog 和 relations。只另存一个 CPT，不执行提交。"""
+    """原子构建主从填报，默认预检。新建传 fr_build_cpt 的 spec，修改传 viewlet，二选一。form 可传 normalize:["D6"] 在结束编辑时去除首尾空格并转大写，clear_when_zero:[{coord:"H6",clear:["M6"]}] 同行清零联动。两者不覆盖既有 stopedit。支持 widgets:[{coord,widget_type,options?,dictionary?,replace?}]、formulas:[{coord,formula,parent?,replace?}]、events:[{coord,event,js,replace?} 或 {page:true,event,js}]、readonly:[{coord,when:{formula}}]、linkages:[{coord,clear:["D6","G6"]}]、row_key:{anchor:"B6",coord:"P6",max_cell:"B4"}、row_buttons:[{action:"append"或"delete",coord,target}]、toolbar:{submit:true,verify:true}、unload_check、submitters/order/validators 同 fr_set_writeback。主从请传 catalog 和 relations。只另存一个 CPT，不执行提交。"""
     from .server import fr_build_cpt
     from .xml_engine import next_version_viewlet
     try:

@@ -460,6 +460,7 @@ def preview_screenshot(
     height: int = 900,
     wait_ms: int = 2500,
     settings: Settings | None = None,
+    writeback: bool = False,
 ) -> dict[str, Any]:
     """可选增强：用 Playwright 无头截图预览页并收集前端控制台报错。"""
     cfg = settings or Settings.load()
@@ -483,6 +484,8 @@ def preview_screenshot(
     q = {"viewlet": rel}
     token = None
     q.update(_parameters(params))
+    if writeback:
+        q['op']='write'
     if cfg.fr_username and cfg.fr_password:
         try:
             token = _login_token(cfg)
@@ -515,6 +518,10 @@ def preview_screenshot(
                         'next_action': '当前为登录页，不能作为报表预览'}
             if not response or not response.ok or _diagnose_error_page(page.content(), rel, cfg):
                 return {'supported': True, 'ok': False, 'viewlet': rel, 'error': '预览页异常'}
+            if writeback and not any(frame.evaluate(
+                    "() => typeof _g==='function' && !!_g() && typeof _g().getCellValue==='function' && typeof _g().getWidgetsByName==='function'")
+                    for frame in page.frames):
+                return dict(ok=False,supported=True,preview='not_verified',error='未识别填报运行界面')
             if console_errors or failed_requests:
                 return dict(ok=False, supported=True, viewlet=rel, preview="not_verified",
                             console_errors=console_errors, failed_requests=failed_requests)

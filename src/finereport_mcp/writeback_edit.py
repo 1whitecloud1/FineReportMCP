@@ -189,7 +189,9 @@ def _order(parent,items,names):
 def _rules(attr,report,rules):
     seen=set()
     for spec in _list(rules,64):
-        keys(spec,{'name','cell','operator','value','message','action'},'校验规则')
+        from .form_expression import checked_rule
+        if not isinstance(spec,dict):
+            raise ValueError('校验规则应为对象')
         name=named(spec.get('name'))
         if name in seen:
             raise ValueError('重复校验器')
@@ -224,16 +226,7 @@ def _rules(attr,report,rules):
             put(v,'name',name)
             rule=XML.SubElement(v,'VerifyItem',{'class':'com.fr.data.VerifyItem'})
             formula=XML.SubElement(rule,'O',{'t':'XMLable','class':'com.fr.base.Formula'})
-        ref=address(spec.get('cell'))
-        grid_cell(report.find('CellElementList'),ref)
-        operator=spec.get('operator')
-        if operator=='not_empty' and 'value' not in spec:
-            expression=f'=LEN({ref})>0'
-        elif operator in ('=','<>','>','>=','<','<='):
-            val=number(spec.get('value'),-1e15,1e15)
-            expression=f'={ref}{operator}{val}'
-        else:
-            raise ValueError('校验只支持 not_empty 或数值比较')
+        expression=checked_rule(spec,cell_index(report))
         message=named(spec.get('message'))
         if message.startswith(('=','<')) or len(message)>512:
             raise ValueError('请使用普通文本校验消息')

@@ -1,3 +1,3 @@
 """FineReport 11.x 个人版 MCP Server。"""
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"

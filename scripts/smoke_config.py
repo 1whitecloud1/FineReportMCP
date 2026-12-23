@@ -30,7 +30,7 @@ async def exercise(folder):
     async with stdio_client(server) as (reader,writer), ClientSession(reader,writer) as client:
         init=await client.initialize()
         tools={t.name for t in (await client.list_tools()).tools}
-        assert init.serverInfo.version=='1.2.0' and len(tools)==185 and (CHART|WRITE)<=tools
+        assert init.serverInfo.version=='1.3.0' and len(tools)==194 and (CHART|WRITE)<=tools
         assert len((await client.list_resources()).resources)==5
 
         async def call(name, **kwargs):

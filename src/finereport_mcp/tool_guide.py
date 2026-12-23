@@ -57,6 +57,9 @@ EXAMPLES = {
     "fr_set_production_pagination": {"viewlet":"example.cpt","fixed_rows":30,"horizontal_center":True},
     "fr_set_cell_event":{"viewlet":"events.cpt","coord":"B2","event":"stopedit","js":"var value=this.getValue();","dry_run":True},
     "fr_build_writeback":{"viewlet":"grid.cpt","output_viewlet":"reviewed.cpt","form":{"toolbar":{"verify":True,"submit":True},"row_buttons":[{"coord":"C2","target":"A2","action":"append"}]}},
+    "fr_validate_business_rules":{"viewlet":"example.cpt","rules":[{"name":"limit","cell":"H6","operator":"<=","other":"G6"}]},
+    "fr_validate_edit_policy":{"viewlet":"example.cpt","states":[{"name":"confirmed","values":{"A1":"C"},"locked":["B1"],"append":False,"delete":False,"submit":False}]},
+    "fr_test_template_rules":{"viewlet":"example.cpt","cases":[{"name":"too_many","rows":[{"G6":3,"H6":4}],"expect":"reject","failed_rule":"limit"}]},
     "fr_simulate_writeback":{"viewlet":"example.cpt","snapshot":{"lines":{"L11":{"price":"12.345","ordered":100,"other":75}}},"cases":[{"action":"new","id":"Q1","operations":[{"op":"add","values":{"line":"L11","lot":"A","qty":26,"reject":0}}],"expect":"reject"}]},
     "fr_version_cpt":{"viewlet":"example.cpt","action":"replace","candidate":"review.cpt","dry_run":True},
     "fr_set_writeback_page": {"viewlet":"example.cpt","unload_check":True,"toolbar":{"append":True,"delete":True}},
@@ -447,7 +450,7 @@ def error_message(name, reason):
 
 DATASET_TRIALS = {"fr_create_dataset", "fr_update_dataset", "fr_delete_dataset", "fr_rename_dataset",
                   "fr_copy_dataset"}
-WRITEBACK_TRIALS = {"fr_set_writeback", "fr_manage_writeback_fields", "fr_set_writeback_keys",
+WRITEBACK_TRIALS = {"fr_set_group_validation", "fr_set_writeback", "fr_manage_writeback_fields", "fr_set_writeback_keys",
                     "fr_set_writeback_type", "fr_set_report_validation", "fr_manage_submit_events",
                     "fr_set_writeback_page", "fr_set_production_pagination", "fr_build_writeback", "fr_set_cell_event", "fr_version_cpt"}
 TRIALS = DATASET_TRIALS | WRITEBACK_TRIALS | {
@@ -499,7 +502,7 @@ def _trial(name, arguments, result):
         return "dataset_name 存在引用或依赖无法确定，先用 fr_check_dataset_dependencies 核对"
     if outcome.get("code") == "P002":
         return "P002 源版本已变化，请重新检查模板版本和 expected_source_sha256"
-    if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt"):
+    if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt","fr_set_group_validation"):
         return str(outcome.get("error","填报预检未通过"))[:320]
     if name in WRITEBACK_TRIALS or name == "fr_validate_writeback":
         for risk in outcome.get("business_risks",[]):

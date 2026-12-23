@@ -72,7 +72,7 @@ mcp = FastMCP(
         "两报表同键用 fr_reconcile_reports。Web 固定行数用 fr_set_production_pagination，填报页面用 fr_set_writeback_page。"
         "按用户表样用 fr_validate_requirements 核对必需列和控件，FRDemo 双层联动再用 fr_test_param_scenarios 试算。"
         "用 fr_preview_verify 验收 CSV。静态通过和快照试算不代表在线预览成功。"
-        "控件写前先 fr_inspect_cell_properties 查 anchor_coord 及类型，替换前核对事件与字典。更新前用 fr_list_datasets 查源版本，不存在时用 fr_create_dataset。改 SQL 先查 fr_check_dataset_dependencies，D002 须修复字段依赖，禁止只换路径重复调用。主从填报优先 fr_build_writeback 一次配置控件、公式、主键和原生按钮。事件用 fr_set_cell_event，禁止固定行号和轮询覆盖合计。先 fr_audit_writeback、fr_simulate_writeback，再 fr_score_writeback。模拟不等于真实提交。相同错误禁止换文件名重试。CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback，核对完整键及单据过滤。仅配置，绝不执行提交。"
+        "控件写前先 fr_inspect_cell_properties 查 anchor_coord 及类型，替换前核对事件与字典。更新前用 fr_list_datasets 查源版本，不存在时用 fr_create_dataset。改 SQL 先查 fr_check_dataset_dependencies，D002 须修复字段依赖，禁止只换路径重复调用。主从填报优先 fr_build_writeback 一次配置控件、公式、主键和原生按钮。事件用 fr_set_cell_event，禁止固定行号和轮询覆盖合计。填报先 fr_validate_writeback_mapping 和 fr_audit_js_dependencies。按工单声明通用业务规则、状态和正反用例。分组限额用 fr_set_group_validation。用 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules 复核实际 CPT。fr_simulate_writeback 仅为参考。用 fr_test_writeback_transaction 隔离试算、fr_verify_writeback_runtime 预览回查。交付必须用 fr_writeback_delivery 核对最终文件、哈希及缺失证据，禁止把参考或离线分写成实测。相同错误禁止换文件名重试。CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback，核对完整键及单据过滤。仅配置，绝不执行提交。"
         "CPT 图表用 fr_inspect_chart、fr_list_chart_types 和 fr_create_chart / fr_edit_chart。"
         "CPT 数据列先 fr_inspect_data_column，再用 fr_manage_data_column_batch 预检与另存。"
         "CPT 单元格先 fr_inspect_cell_properties 和 fr_inspect_cell_interactions，悬浮元素先 fr_list_float_elements。"
@@ -453,8 +453,11 @@ def fr_validate_template(viewlet: str, verbose: bool = False) -> dict[str, Any]:
     report = validate_xml_info(info, target, cfg, verbose, enforce_simplicity=True)
     if target.suffix.lower()=='.cpt':
         from .writeback_audit import risks
+        from .form_audit import lineage
+        from .writeback_model import inspect as inspect_form
         from .storage import parse_xml
-        report["business_risks"]=risks(parse_xml(target.read_bytes()))
+        root=parse_xml(target.read_bytes())
+        report["business_risks"]=risks(root)+lineage(root,inspect_form(root)['sheets'],None)[1]
         if any(i['level']=='FAIL' for i in report["business_risks"]):
             report.update(passed=False,status='blocked',next_action='存在填报业务风险，按 business_risks 修复后用 fr_audit_writeback 复核')
     return report
@@ -673,10 +676,23 @@ CELL_TOOLS = (
 
 from .writeback_builder import fr_build_writeback, fr_set_cell_event
 from .writeback_audit import fr_audit_writeback, fr_score_writeback
+from .form_rules import fr_validate_business_rules, fr_set_group_validation, fr_validate_edit_policy, fr_test_template_rules
+from .form_audit import fr_validate_writeback_mapping, fr_audit_js_dependencies
+from .form_lab import fr_verify_writeback_runtime, fr_test_writeback_transaction
+from .writeback_audit import fr_writeback_delivery
 from .writeback_sim import fr_simulate_writeback
 from .cpt_versions import fr_version_cpt
 
-for tool in (fr_build_writeback, fr_set_cell_event, fr_audit_writeback, fr_score_writeback,
+for tool in (fr_validate_writeback_mapping,
+             fr_validate_business_rules,
+             fr_set_group_validation,
+             fr_validate_edit_policy,
+             fr_audit_js_dependencies,
+             fr_test_template_rules,
+             fr_test_writeback_transaction,
+             fr_verify_writeback_runtime,
+             fr_writeback_delivery,
+             fr_build_writeback, fr_set_cell_event, fr_audit_writeback, fr_score_writeback,
              fr_simulate_writeback, fr_version_cpt, tool_guide.fr_tool_help, fr_schema_columns, fr_db_distinct, *audit_tools.TOOLS, *layout_tools.TOOLS,
              *production_audit.TOOLS, *production_pages.TOOLS,
              *datasets.TOOLS, *CELL_TOOLS, *column_tools.TOOLS, *chart_tools.TOOLS, *writeback_tools.TOOLS, *param_tools.TOOLS,

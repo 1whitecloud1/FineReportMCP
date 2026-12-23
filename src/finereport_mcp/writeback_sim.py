@@ -213,6 +213,7 @@ def fr_simulate_writeback(viewlet: str, snapshot: dict[str,Any], cases: list[dic
         results.append(result)
     ok=all(c['matched'] for c in results)
     return dict(**meta,reference_matched=ok,has_master_detail_keys=mapped,
-                passed=ok and mapped and not any(f["level"]=="FAIL" for f in findings),
+                passed=False,template_verified=False,accepted=False,
+                next_action="仅有参考结果，须用 fr_test_template_rules 回放实际公式，再用 fr_verify_writeback_runtime 回查",
                 cases=results,business_risks=findings,status="offline_only",submit_executed=False,
                 runtime_verified=False,scope="独立规则试算。未执行原模板事件、SQL、数据库事务或并发测试。")

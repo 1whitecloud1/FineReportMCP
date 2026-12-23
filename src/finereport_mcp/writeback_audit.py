@@ -73,6 +73,11 @@ def risks(root):
             issue("WB07",where,"插入后行号和行索引可能重复加一","采用原生插入按钮及 afterappend 事件")
         if len(js)>6000:
             issue("WB09",where,"单事件脚本过长","优先拆分为控件事件、条件属性和公式","WARN")
+    if root.find('Report/ReportWriteAttr') is not None:
+        from .form_audit import js_audit
+        from .form_rules import guard_risks
+        for item in guard_risks(root)+js_audit(root)['findings']:
+            found.setdefault((item['code'],item['location'],item['reason']),item)
     return list(found.values())
 
 
@@ -85,8 +90,12 @@ def fr_audit_writeback(viewlet: str, catalog: list[dict[str,Any]] | None=None,
 
 
 def fr_score_writeback(viewlet: str, catalog: list[dict[str,Any]], relations: list[dict[str,Any]] | None=None,
-                       detail_rows: int=100) -> dict:
-    """填报独立技术评分。静态 50 分，实测 50 分保留待评。仅用于主从填报，不接受自行声明实测通过。"""
+                       detail_rows: int=100, rules: list[dict[str,Any]] | None=None,
+                       states: list[dict[str,Any]] | None=None, cases: list[dict[str,Any]] | None=None,
+                       sheet: str | None=None) -> dict:
+    """主从填报技术评分。rules、states、cases 对应 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules。缺证据不计分。拒绝用例指定 failed_rule 覆盖每条规则，至少一个正例。静态 50 分，实测 50 分保留待评。"""
+    from .form_audit import js_audit
+    from .form_rules import fr_validate_business_rules,fr_validate_edit_policy,fr_test_template_rules
     from .layout_tools import fr_check_pagination
     from .writeback_tools import fr_validate_writeback
     if not 1<=detail_rows<=10000:
@@ -97,24 +106,93 @@ def fr_score_writeback(viewlet: str, catalog: list[dict[str,Any]], relations: li
     jobs=[s for sh in info['sheets'] for s in sh['submitters']]
     cells=root.findall('Report/CellElementList/C')
     rows={str(int(c.get("r"))+1):detail_rows for c in cells if c.find('Expand[@dir="0"]') is not None}
-    buttons={n.get('class','').split('.')[-1] for n in root.iter('Widget')}
-    sheet=root.find('Report')
-    pages=fr_check_pagination(viewlet, sheet=sheet.get('name'), row_counts=rows or None,require_single_width=True)
+    selected=sheet or root.find('Report').get('name')
+    buttons={n.get('class','').split('.')[-1] for n in
+             root.findall('ReportWebAttr/WebWriteContent//Widget')+root.findall('Report/CellElementList/C/Widget')}
+    pages=fr_check_pagination(viewlet, sheet=selected, row_counts=rows or None,require_single_width=True)
     if any(x.get('source_sha256')!=meta['source_sha256'] for x in (pages,check)):
         raise ValueError("评分时版本已变化")
+    evidence={}
+    missing=[]
+    failed=[]
+    for key,data,fn in [('rules',rules,fr_validate_business_rules),('states',states,fr_validate_edit_policy),
+                        ('cases',cases,fr_test_template_rules)]:
+        if not data:
+            missing.append(key)
+            continue
+        item=fn(viewlet,data,sheet)
+        if item.get('source_sha256')!=meta['source_sha256']:
+            raise ValueError("评分时版本已变化")
+        evidence[key]=item
+        if not item['passed']:
+            failed.append(key)
+    js=js_audit(root,syntax=True)
+    if not js['passed']:
+        failed.append('js')
+    if not catalog or not relations or len(jobs)<2:
+        missing.append('master_detail')
+    if not all(t.get('constraints') for t in catalog) or check.get('mapping_findings'):
+        missing.append('constraints')
+    if any(str(msg).startswith(('W101','W102','W103','W104','W107')) for msg in check.get('warnings',[])):
+        missing.append('document_scope')
+    if cases and rules and not failed:
+        covered={c.get('failed_rule') for c in cases if c.get('expect')=='reject'}
+        if not any(c.get('expect')=='allow' for c in cases) or not {r['name'] for r in rules}<=covered:
+            missing.append('rule_coverage')
+    if states and (len(states)<2 or not all({'append','delete','submit'}<=s.keys() and
+                  (s.get('locked') or s.get('editable')) for s in states)
+                  or not any(s.get('submit') is True for s in states)
+                  or not any(s.get('submit') is False for s in states)):
+        missing.append('policy_coverage')
+    if len(root.findall('Report/ReportWriteAttr'))>1:
+        missing.append('multi_sheet_coverage')
+    if info['page_checks']['unverified_row_targets'] or not check.get('passed') or failed:
+        status='blocked'
+    else:
+        status='incomplete' if missing or check.get('business_risks') else 'pending_runtime'
     tests=[
         ("主从映射与完整键",15,bool(catalog and relations and len(jobs)>=2 and check.get('mapping_passed'))),
         ("增删行定位",5,bool(rows and {'AppendRowButton','DeleteRowButton'}<=buttons and
                        not info["page_checks"]["unverified_row_targets"])),
         ("提交和校验入口",5,{'Submit','Verify'}<=buttons and not any(b['fail_verify_submit'] for b in info['buttons'])),
         ("离开提示",3,root.find('ReportWebAttr/WebWriteContent/UnloadCheck[@check="true"]') is not None),
-        ("原生校验器",5,root.find('Report/ReportWriteAttr/TopVerifier') is not None),
-        ("条件控件",4,any('WidgetHighlightAction' in a.get('class','') for a in root.iter('HighlightAction'))),
+        ("业务规则与正反用例",5,all(evidence.get(k,{}).get('passed') for k in ('rules','cases')) and 'rule_coverage' not in missing),
+        ("状态权限",4,evidence.get('states',{}).get('passed') and 'policy_coverage' not in missing),
         ("横向一页",3,pages.get('passed') and not pages.get('incomplete')),
-        ("脚本与扩展风险",10,bool(jobs and check.get('passed') and not check.get('business_risks')))]
-    return dict(**meta,static_score=sum(n for _,n,y in tests if y),static_max=50,
+        ("脚本与扩展风险",7,bool(jobs and js['passed'] and not check.get('business_risks'))),
+        ("字段约束与证据覆盖",3,status=='pending_runtime')]
+    points=sum(n for _,n,y in tests if y)
+    if points<50 and status=='pending_runtime':
+        status='incomplete'
+    return dict(**meta,static_score=points,static_max=50,
                 rubric=[dict(item=k,points=n,earned=n if ok else 0) for k,n,ok in tests],
                 runtime_score=None,runtime_max=50,accepted=False,submit_executed=False,
-                status='pending_runtime' if check.get('passed') else 'blocked',
-                issues=check.get('issues',[]),warnings=check.get('warnings',[]),
+                status=status,missing_evidence=missing,failed_evidence=failed,evidence=evidence,
+                js=js,mapping_findings=check.get('mapping_findings',[]),
+                issues=check.get('issues',[])+[i for sh in check.get('sheets',[]) for i in sh['issues']]
+                       +([check['error']] if check.get('error') else []),warnings=check.get('warnings',[]),
                 scope="技术检查，未验证页面交互和数据库结果，不代替业务阅卷")
+
+
+def fr_writeback_delivery(viewlet: str, catalog: list[dict[str,Any]],
+                          relations: list[dict[str,Any]] | None=None, rules: list[dict[str,Any]] | None=None,
+                          states: list[dict[str,Any]] | None=None, cases: list[dict[str,Any]] | None=None,
+                          sheet: str | None=None, expected_source_sha256: str | None=None) -> dict:
+    """从最终文件生成带哈希的交付清单，列出工作表、数据集、真实按钮、字段映射和验收证据。参数同 fr_score_writeback。"""
+    _,_,raw,root,meta=source(viewlet)
+    if expected_source_sha256 and expected_source_sha256.lower()!=meta['source_sha256']:
+        return dict(**meta,status='blocked',code='P002',error='交付版本已变化')
+    score=fr_score_writeback(viewlet,catalog,relations,rules=rules,states=states,cases=cases,sheet=sheet)
+    if score['source_sha256']!=meta['source_sha256'] or source(viewlet)[-1]!=meta:
+        return dict(**meta,status='blocked',code='P002',error='生成清单期间版本已变化')
+    info=inspect(root)
+    buttons=[]
+    for sh in root.findall('Report'):
+        for w in sh.findall('CellElementList/C/Widget'):
+            kind=w.get('class','').split('.')[-1]
+            if 'Button' in kind:
+                buttons.append(dict(sheet=sh.get('name'),cell=coord_of(w.getparent()),kind=kind))
+    return dict(**meta,bytes=len(raw),sheets=info['sheets'],row_buttons=buttons,toolbar=info['buttons'],
+                datasets=[d.get('name') for d in root.findall('TableDataMap/TableData')],
+                status=score['status'],score=score,submit_executed=False,accepted=False,
+                summary=f"共 {len(info['sheets'])} 张工作表、{len(buttons)} 个单元格按钮。静态 {score['static_score']}/50，运行待评。")

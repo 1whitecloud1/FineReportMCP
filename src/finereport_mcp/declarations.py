@@ -75,6 +75,22 @@ def _spec():
 
 def describe(name, schema):
     props = schema["properties"]
+    if name in {"fr_validate_writeback_mapping","fr_validate_business_rules","fr_validate_edit_policy",
+                "fr_score_writeback","fr_writeback_delivery","fr_test_template_rules",
+                "fr_audit_js_dependencies","fr_set_group_validation","fr_test_writeback_transaction",
+                "fr_verify_writeback_runtime","fr_set_report_validation"}:
+        for key,description in {
+            "catalog":"每表 connection、table、columns、primary_key，可加 schema、unique_keys、constraints。例 constraints={STATE:{type:'text',enum:['D','C'],max_length:1,source_cell:'C1'}}",
+            "relations":"master 和 detail 各含 sheet、submitter、column，复合主键逐列列出",
+            "rules":"每项传 name、operator、cell。写入需 message。比较用 other 格或 value 数值，条件用 when={cell,op,value}，分组用 group、limit、used、arrays",
+            "states":"每项传 name、values、params、editable 或 locked、append、delete、submit。按实际业务声明不同状态",
+            "cases":("按序执行，每项 action=new/edit、values、rows=[{op,values}]、expect=allow/reject" if name=="fr_test_writeback_transaction"
+                     else "每项 values 为表头格值，rows 为明细格值数组，expect=allow/reject。反例传 failed_rule 名，缺格或未知公式不会判通过"),
+            "readback":"按隔离连接的主键值回查。每项 submitter、where 和 expected 行数组，不传 SQL",
+            "expected_source_sha256":"请用 fr_writeback_delivery 或 fr_inspect_writeback 返回的 source_sha256"
+        }.items():
+            if key in props:
+                props[key]["description"]=description
     if "output_viewlet" in props:
         optional = "output_viewlet" not in schema.get("required", [])
         props["output_viewlet"]["description"] = "reportlets 下未占用的相对路径，禁止覆盖源文件或已有文件。" + (
