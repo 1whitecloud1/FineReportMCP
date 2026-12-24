@@ -195,9 +195,16 @@ def _external_identifier(name):
 
 
 def check_probe(dialect="sqlite", action="tables", schema=None, table=None, **_):
+    from .domestic_sql import profile,review_query
     d = dialect.lower().strip()
+    if p:=profile(d):
+        for item in (schema,table):
+            if item is not None:
+                _external_identifier(item)
+        review_query(p,action,schema,table)
+        return
     if d != "sqlite" and d not in DIALECT_SQL_BANK:
-        raise InputIssue("dialect 应为 sqlite、mysql、oracle、sqlserver 或 postgresql。DBX 的 db19c 请用 mcp__dbx__schema_columns")
+        raise InputIssue("dialect 支持 sqlite、mysql、oracle、sqlserver、postgresql。国产库参考 SQL 可用 dm8、kingbase8、oceanbase4:mysql、opengauss6、gaussdb8、tidb8。DBX 的 db19c 请用 mcp__dbx__schema_columns")
     if action == "distinct":
         raise InputIssue('本地去重请改用 fr_db_distinct，传 table 和 column，不传 action 或 type')
     if action not in ("tables", "columns", "indexes", "relations", "profile"):
@@ -311,6 +318,10 @@ def probe_database(
     cfg = settings or Settings.load()
     d = dialect.lower().strip()
     check_probe(d, action, schema, table)
+    from .domestic_sql import profile,review_query
+    if p:=profile(d):
+        return dict(mode='degraded_sql',action=action,dialect=d,profile=p,executed=False,
+                    sql=review_query(p,action,schema,table),note='国产库仅返回元数据查询参考，未连接或读取字段。已配置达梦 DBX 可用 source=dameng')
     if d == "sqlite":
         result = _probe_sqlite(
             cfg.demo_db,
@@ -393,24 +404,27 @@ DBX_HINT = ("请调用 DBX 的 mcp__dbx__schema_columns，传 source、owner、t
 
 
 def check_columns(table, source="FRDemo", owner=None):
+    from .domestic_sql import profile
     if not table.strip():
         raise InputIssue("table 需要非空表名")
     source = source.lower().strip()
     if source in ("frdemo", "sqlite"):
         if owner is not None:
             raise InputIssue("本地查列仅需 table。指定 owner 时请同时指定外部 source")
-    elif source in (*DBX_SOURCES, *DIALECT_SQL_BANK):
+    elif source in (*DBX_SOURCES, *DIALECT_SQL_BANK) or profile(source):
         if not owner:
             raise InputIssue("外部查列必须提供 owner 和 table")
         _external_identifier(owner)
         _external_identifier(table)
+        if source not in DBX_SOURCES and profile(source):
+            check_probe(source,'columns',owner,table)
     else:
         raise InputIssue("未知 source。本地用 FRDemo，已配置的只读连接用实际方言。" + DBX_HINT)
 
 
 def fr_schema_columns(table: str, source: str = "FRDemo", owner: str | None = None) -> dict:
     """只读查字段名及类型。本地 FRDemo 只传 table。外部只读 DSN 传 source=oracle/mysql/postgresql/sqlserver 和 owner。
-    db19c/oracle2/dameng 属于 DBX，直接调用 mcp__dbx__schema_columns。未取得数据时 ok=false，绝不回退本地库。"""
+    db19c/oracle2/dameng 属于 DBX，直接调用 mcp__dbx__schema_columns。dm8、kingbase8、oceanbase4:mysql、opengauss6、gaussdb8、tidb8 仅生成字段探查参考 SQL。未取得数据时 ok=false，绝不回退本地库。"""
     check_columns(table, source, owner)
     source = source.lower().strip()
     if source in DBX_SOURCES:
@@ -421,7 +435,7 @@ def fr_schema_columns(table: str, source: str = "FRDemo", owner: str | None = No
     result = probe_database(dialect="sqlite" if local else source, action="columns", schema=owner, table=table)
     if result["mode"] == "degraded_sql":
         return dict(result, ok=False, source=source, table=table, owner=owner,
-                    next_action="尚未取得字段。请核对 FR_READONLY_DSN、驱动、方言及权限。仅返回参考 SQL。")
+                    next_action=result["note"] if result.get('profile') else "尚未取得字段。请核对 FR_READONLY_DSN、驱动、方言及权限。仅返回参考 SQL。")
     columns = []
     for row in result["rows"]:
         lower = {k.lower(): v for k, v in row.items()}
@@ -513,6 +527,9 @@ def dry_run_sql(
     cleaned = prepare_dry_sql(sql, params)
 
     d = dialect.lower().strip()
+    from .domestic_sql import profile
+    if profile(d):
+        raise InputIssue('D003 国产库未绑定专用驱动，请用 fr_audit_datasource_sql 按产品版本与兼容模式静态检查，未执行 SQL')
     if d == "sqlite":
         wrapped = _limited_select(cleaned, safe_limit)
         t0 = time.perf_counter()

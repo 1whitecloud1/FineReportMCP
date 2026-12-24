@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import operator
 import re
 
@@ -10,10 +10,12 @@ from .cell_io import address, keys, named, number
 
 OPS = {"=":operator.eq, "<>":operator.ne, "<":operator.lt, "<=":operator.le,
        ">":operator.gt, ">=":operator.ge}
-TOKEN = re.compile(r'''(?:\s+|"[^"]*"|'[^']*'|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\$?\w+|<=|>=|<>|[=<>+,()])''')
+TOKEN = re.compile(r'''(?:\s+|"[^"]*"|'[^']*'|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\w+\.select|\$?\w+|<=|>=|<>|&&|\|\||[&=<>+*/(),-])''',re.I)
+PREC = {'||':1,'&&':2,**dict.fromkeys(OPS,3),'+':4,'-':4,'&':4,'*':5,'/':5}
 REF = re.compile(r"[A-Z]{1,3}[1-9]\d{0,9}$")
 FUNCS = dict(AND=(2,32), OR=(2,32), NOT=(1,1), LEN=(1,1), UPPER=(1,1), TRIM=(1,1),
-             TODAY=(0,0), SUM=(1,1), GREPARRAY=(2,2), INDEXOFARRAY=(2,2), EXACT=(2,2))
+             TODAY=(0,0), SUM=(1,1), GREPARRAY=(2,2), INDEXOFARRAY=(2,2), EXACT=(2,2),
+             IF=(3,3), NVL=(2,2), ROUND=(2,2), SEQ=(0,0), COUNT=(1,1), ISNUMBER=(1,1))
 
 
 def parse(formula):
@@ -33,7 +35,9 @@ def parse(formula):
         old,token=token,next(items)
         return old
 
+    selecting=False
     def expr(depth=0, precedence=0):
+        nonlocal selecting
         if depth>24:
             raise ValueError("公式层级过深")
         t=pop()
@@ -42,6 +46,18 @@ def parse(formula):
             tree=expr(depth+1)
             if pop()!=')':
                 raise ValueError("缺少右括号")
+        elif t=='-':
+            tree=('-',('num',Decimal(0)),expr(depth+1,5))
+        elif upper.endswith('.SELECT') and token=='(' and not selecting:
+            pop()
+            field=pop()
+            if not re.fullmatch(r'\w+',field) or pop()!=',':
+                raise ValueError('select 需要字段和筛选条件')
+            selecting=True
+            tree=('select',t[:-7],field,expr(depth+1))
+            selecting=False
+            if pop()!=')':
+                raise ValueError('select 缺少右括号')
         elif token=='(' and upper in FUNCS:
             pop()
             args=[]
@@ -56,7 +72,7 @@ def parse(formula):
             tree=(upper,*args)
         elif t[0] in "\"'":
             tree=('str',t[1:-1])
-        elif t[0].isdigit() or t.startswith('-'):
+        elif t[0].isdigit():
             tree=('num',numeric(t))
         elif REF.fullmatch(upper):
             tree=('cell',upper)
@@ -64,10 +80,12 @@ def parse(formula):
             tree=(upper,)
         elif t.startswith('$'):
             tree=('param',t[1:])
+        elif selecting and re.fullmatch(r'\w+',t):
+            tree=('field',t)
         else:
             raise ValueError("未支持的函数或标识符")
-        while token in OPS or token=='+':
-            p=2 if token=='+' else 1
+        while token in PREC:
+            p=PREC[token]
             if p<=precedence:
                 break
             op=pop()
@@ -120,7 +138,8 @@ def compile_rule(spec):
         'not_empty':set(), 'normalized':set(), 'required_if':{'when'}, 'empty_if':{'when'},
         'date_range':{'start','end'}, 'group_sum':{'group','limit','used','arrays'},
         'unique':{'group','arrays'}, 'sum_limit':{'limit','array'},
-        'allowed':{'values'}, 'block_if':{'op','value','other'}}
+        'allowed':{'values'}, 'block_if':{'op','value','other'},
+        'belongs_to':{'dataset','field','parent','parent_field'}}
     if kind in OPS:
         keys(spec,common|{'value','other'})
         if 'value' in spec:
@@ -138,6 +157,11 @@ def compile_rule(spec):
                 raise ValueError("values 需要 1–24 个枚举值")
             tests=[c+'='+literal(v) for v in vals]
             result='OR('+','.join(tests)+')' if len(tests)>1 else tests[0]
+        elif kind=='belongs_to':
+            ds,field,parent=(spec.get(k,'') for k in ('dataset','field','parent_field'))
+            if any(not re.fullmatch(r'[^\W\d]\w*',s) or REF.fullmatch(s.upper()) for s in (ds,field,parent)):
+                raise ValueError('归属检查需要数据集名称及两个字段名')
+            result=f'LEN({ds}.select({field},{field}={c} && {parent}={address(spec["parent"])}))>0'
         elif kind=='block_if':
             result='NOT('+comparison(spec)+')'
         elif kind.endswith('_if'):
@@ -165,7 +189,7 @@ def compile_rule(spec):
             else:
                 result=f'LEN(GREPARRAY({ca},AND({pred},UPPER(TRIM(ITEM))=UPPER(TRIM({c})))))<=1'
     else:
-        raise ValueError("operator 支持数值或跨格比较、not_empty、required_if、empty_if、date_range、normalized、group_sum、sum_limit、unique、allowed、block_if")
+        raise ValueError("operator 支持数值或跨格比较、not_empty、required_if、empty_if、date_range、normalized、group_sum、sum_limit、unique、allowed、block_if、belongs_to")
     parse(result)
     return '='+result
 
@@ -231,6 +255,8 @@ def evaluate(tree,values,arrays=None,params=None,today=None,*,item=None,index=No
     if op=='cell':
         if args[0] in (arrays or {}):
             return arrays[args[0]]
+        if hasattr(values,'resolve'):
+            return values.resolve(args[0])
         if args[0] not in values:
             raise ValueError("缺少格值 "+args[0])
         return values[args[0]]
@@ -246,7 +272,37 @@ def evaluate(tree,values,arrays=None,params=None,today=None,*,item=None,index=No
         return item if op=='ITEM' else index
     def run(a,v=item,i=index):
         return evaluate(a,values,arrays,params,today,item=v,index=i,budget=budget)
-    a=run(args[0])
+    if op=='field':
+        row=(params or {}).get(None,{})
+        if args[0] not in row:
+            raise ValueError('缺少样本字段 '+args[0])
+        return row[args[0]]
+    if op=='select':
+        name,field,cond=args
+        records=getattr(values,'datasets',{}).get(name)
+        if not isinstance(records,list):
+            raise ValueError('缺少样本数据集 '+name)
+        result=[]
+        for row in records:
+            if not isinstance(row,dict) or field not in row:
+                raise ValueError('缺少样本字段 '+name+'.'+field)
+            if flag(evaluate(cond,values,arrays,{**(params or {}),None:row},today,budget=budget)):
+                result.append(row[field])
+        return result
+    if op=='SEQ':
+        if not hasattr(values,'ordinal'):
+            raise ValueError('缺少扩展行序号')
+        return values.ordinal
+    if op in ('SUM','COUNT') and args[0][0]=='cell' and hasattr(values,'aggregate') and args[0][1] not in (arrays or {}):
+        a=values.aggregate(args[0][1])
+    else:
+        a=run(args[0])
+    if op=='IF':
+        return run(args[1] if flag(a) else args[2])
+    if op=='NVL':
+        return run(args[1]) if a in (None,'',[]) else a
+    if op=='ISNUMBER':
+        return type(a) in (int,float,Decimal)
     if op=='GREPARRAY':
         if not isinstance(a,list) or index is not None:
             raise ValueError("需要一维数组")
@@ -255,10 +311,11 @@ def evaluate(tree,values,arrays=None,params=None,today=None,*,item=None,index=No
         if not isinstance(a,list) or args[1]!=('INDEX',) or index is None:
             raise ValueError("缺少对应行")
         return a[index]
-    if op=='SUM':
+    if op in ('SUM','COUNT'):
         if not isinstance(a,list):
             raise ValueError("不能证明跨行汇总范围")
-        return sum(map(numeric,a),Decimal(0))
+        items=[v for v in a if v not in (None,'')]
+        return sum(map(numeric,items),Decimal(0)) if op=='SUM' else len(items)
     if op=='LEN':
         return Decimal(len(a if isinstance(a,list) else '' if a is None else str(a)))
     if op in ('TRIM','UPPER'):
@@ -266,10 +323,23 @@ def evaluate(tree,values,arrays=None,params=None,today=None,*,item=None,index=No
         return s.strip() if op=='TRIM' else s.upper()
     if op=='NOT':
         return not flag(a)
-    if op in ('AND','OR'):
+    if op in ('AND','OR','&&','||'):
         flags=[flag(a)]+[flag(run(x)) for x in args[1:]]
-        return all(flags) if op=='AND' else any(flags)
+        return all(flags) if op in ('AND','&&') else any(flags)
     b=run(args[1])
+    if op=='&':
+        return ''.join('' if x is None else str(x) for x in (a,b))
+    if op=='ROUND':
+        places=numeric(b)
+        if not -12<=places<=12 or places!=int(places):
+            raise ValueError('精度超出范围')
+        return numeric(a).quantize(Decimal(1).scaleb(-int(places)),rounding=ROUND_HALF_UP)
+    if op=='-':
+        return numeric(a)-numeric(b)
+    if op=='*':
+        return numeric(a)*numeric(b)
+    if op=='/':
+        return numeric(a)/numeric(b)
     if op=='+':
         return numeric(a)+numeric(b)
     if op=='EXACT':

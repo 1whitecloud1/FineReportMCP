@@ -269,7 +269,11 @@ def apply_widget(root,w,opts):
     name=wname(w)
     t=kind(w)
     if t=='other':
-        raise ValueError('未识别的控件不自动改写')
+        known={'com.fr.form.ui.Label':'label','com.fr.form.parameter.FormSubmitButton':'button'}
+        t=known.get(w.get('class'))
+        if not t:
+            raise ValueError('未识别的控件不自动改写')
+        keys(opts,{'visible','enabled','label','bounds','mobile'},'默认查询按钮或标签')
     if 'return_format' in opts:
         if t not in ARRAY or ReturnFormat.requested(opts['return_format']) != ReturnFormat.read(w):
             raise ValueError('现有控件的返回约定不得隐式改变')
@@ -283,6 +287,9 @@ def apply_widget(root,w,opts):
         set_mobile(grid,name,opts['mobile'])
     if 'label' in opts:
         lbl=named(opts['label'],'控件标签')
+        if t=='label':
+            put(child(w,'widgetValue'),'O',lbl)
+            return
         child(w,'LabelName').set('name',lbl)
         if t=='button':
             put(w,'Text',lbl)

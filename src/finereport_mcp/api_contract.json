@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -103,6 +103,22 @@
         "validation"
       ],
       "input_sha256_110": "10bb5136b8acabf237b7b0035373fc474c4872db03f84e21caac2e13f1fb4cc0"
+    },
+    "fr_audit_datasource_sql": {
+      "input_sha256": "895e6b6264feda52e10bc49bbde55f293ecd5c8a04e224c3e1cbdc0da8a7a208",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "datasets",
+        "executed",
+        "findings",
+        "passed",
+        "profile",
+        "schema_version",
+        "source_sha256",
+        "status"
+      ]
     },
     "fr_audit_frm": {
       "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
@@ -507,6 +523,21 @@
         "source_viewlet",
         "tolerance_pct",
         "truncated"
+      ]
+    },
+    "fr_configure_form_behavior": {
+      "input_sha256": "806c682ab82f9223bc71ebe06454ede51bca5379fae3b0c31b854e68bb32519d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "change_set",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "schema_version",
+        "source_sha256",
+        "status"
       ]
     },
     "fr_convert_units": {
@@ -1248,6 +1279,19 @@
       ],
       "input_sha256_110": "01781ade9371dbb253e0453ae36dab4ce00736481f47b6207d69305d01c0dc2b"
     },
+    "fr_generate_acceptance_cases": {
+      "input_sha256": "158916ac79dca35deef5c4e379c4487edf78c8bfa92ab152565f33ffcb12d9a1",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "cases",
+        "count",
+        "independent",
+        "schema_version",
+        "submit_executed"
+      ]
+    },
     "fr_get_online_dataset_columns": {
       "input_sha256": "85dd0ce76f6ffc572a037ae2278c290e1b993e576b56e109e7fca0883c81d847",
       "stability": "experimental",
@@ -1562,6 +1606,23 @@
         "sources",
         "viewlet",
         "warnings"
+      ]
+    },
+    "fr_inspect_form_behavior": {
+      "input_sha256": "c249e2aece5a9f4f6ccb1ee5f5744f23b89cb6e4c3b5f84f3a0934599e589d7d",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "files",
+        "hidden_columns",
+        "hidden_rows",
+        "insert_policies",
+        "missing_formula_copy",
+        "panel",
+        "row_filters",
+        "schema_version",
+        "source_sha256"
       ]
     },
     "fr_inspect_fvs": {
@@ -2572,6 +2633,19 @@
       ],
       "input_sha256_110": "3fb1fc137281fa8bcd1c3eeaa4105f54a016cc07f74b007708297ce859d61b53"
     },
+    "fr_replay_form": {
+      "input_sha256": "797c541784c25bc7305225b8a9f13d84574a146e4b0d33fed5c40dff91cd9648",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "cases",
+        "passed",
+        "schema_version",
+        "source_sha256",
+        "status"
+      ]
+    },
     "fr_restore_as_copy": {
       "input_sha256": "6a211709fb1b290497861459b5d70c6f898613daee814c428eadeb879e024fb8",
       "stability": "stable",
@@ -2632,6 +2706,28 @@
         "table",
         "truncated",
         "warning"
+      ]
+    },
+    "fr_score_acceptance": {
+      "input_sha256": "2caa585d71ff805cfc1be8cac52f81a43057149d2e8984ab3e6a26d7bfc7f3be",
+      "stability": "experimental",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "accepted",
+        "failed_cases",
+        "independent",
+        "passed",
+        "profile_id",
+        "profile_sha256",
+        "rubric",
+        "runtime_max",
+        "runtime_score",
+        "schema_version",
+        "source_sha256",
+        "static_max",
+        "static_score",
+        "status"
       ]
     },
     "fr_score_writeback": {
@@ -2804,7 +2900,7 @@
       "input_sha256_110": "76c0fe3e4bdd3a2f1e345fae4750bb6c6e61d06076349138ef275a12202d2225"
     },
     "fr_set_cell_widget": {
-      "input_sha256": "4f2d308809ebfe0bf765685d12309f086b24ec6a9ff3e42fde09c699defd0ee4",
+      "input_sha256": "5eb627168e82b97db4e021ba08c7ff2bf5db2da3cd0a672ee41c0dbdbc056d60",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
@@ -2822,7 +2918,8 @@
         "warnings",
         "widget"
       ],
-      "input_sha256_110": "c29e4e802ece47148a4546df8ad1e87bfc797b14f8b7f6d8a3f7fe81979313b4"
+      "input_sha256_110": "c29e4e802ece47148a4546df8ad1e87bfc797b14f8b7f6d8a3f7fe81979313b4",
+      "input_sha256_130": "4f2d308809ebfe0bf765685d12309f086b24ec6a9ff3e42fde09c699defd0ee4"
     },
     "fr_set_chart_axis": {
       "input_sha256": "b63557550e43a5f3ff0e6a93a15d8bd5f668c1f5b354ca2ffb967abe65f2d1a4",

@@ -133,7 +133,7 @@ def _submit_errors(root,item,catalog,params,issues,checks,strict,path):
         return
     start=len(issues)
     try:
-        if strict and (item.get('unknown_nodes') or item.get('conditional')):
+        if strict and (item.get('unknown_nodes') or (item.get('conditional') and not item.get('nonblank_fields'))):
             raise ValueError('含未知节点或复杂提交条件，不能证明结构化 DML 与原条件一致')
         table=(connection_name(item.get('connection')),identifier(item['schema']) if item.get('schema') else '',
                identifier(item.get('table')))

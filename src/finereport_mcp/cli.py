@@ -85,11 +85,17 @@ def main(argv=None):
     upgrade = subs.add_parser("upgrade", help="校验并切换独立 EXE")
     upgrade.add_argument("exe", type=Path)
     upgrade.add_argument("--sha256", required=True)
+    pin = subs.add_parser("pin-acceptance", help="阅卷人登记只读验收方案，变更请用新编号")
+    pin.add_argument("profile_id")
+    pin.add_argument("file", type=Path)
     opt = parser.parse_args(["version"] if args == ["--version"] else args)
     root = deploy.home()
     try:
         if opt.action == "version":
             data = deploy.build_info()
+        elif opt.action == "pin-acceptance":
+            from .form_acceptance import pin_profile
+            data = pin_profile(opt.profile_id, opt.file)
         elif opt.action == "probe":
             data = asyncio.run(probe())
             if opt.stage_runtime:

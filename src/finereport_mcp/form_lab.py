@@ -90,7 +90,7 @@ def _snapshot(db):
 
 
 def _transaction(db,report,jobs,schemas,case,quota,links):
-    keys(case,{'name','action','values','rows','expect','failed_rule','today','normalize','blank_fields'},'事务')
+    keys(case,{'name','action','values','rows','expect','failed_rule','today','normalize','blank_fields','params','datasets'},'事务')
     expected=case.get('expect')
     action=case.get('action')
     if expected not in ('allow','reject') or action not in ('new','edit'):
@@ -100,6 +100,7 @@ def _transaction(db,report,jobs,schemas,case,quota,links):
     rows=case.get('rows')
     if not isinstance(values,dict) or not isinstance(rows,list) or not 1<=len(rows)<=500:
         raise ValueError("需要表头 values 和 1–500 条 rows")
+    native_filter=detail.get('nonblank_fields',[])
     blank=case.get('blank_fields',[])
     normalize=case.get('normalize',[])
     available=set(_columns(detail).values())-set(_columns(head).values())
@@ -121,6 +122,12 @@ def _transaction(db,report,jobs,schemas,case,quota,links):
                 raise ValueError('明细 op 为 insert/update/delete，新单只允许 insert')
             if set(values)&row.keys():
                 raise ValueError('不允许明细覆盖表头')
+            if native_filter and all(row.get(k) is None or not str(row[k]).strip() for k in native_filter):
+                if op=='insert':
+                    tag['skipped']+=1
+                    continue
+                if op=='update':
+                    raise Rejected('不能用清空替代删除旧明细')
             if op=='insert' and blank and all(row.get(k) is None or not str(row[k]).strip() for k in blank):
                 if any(str(v).strip() for c,v in row.items() if c in available and c not in blank
                        and c not in {_columns(detail)[k] for k in detail['keys']} and v is not None):
@@ -151,7 +158,11 @@ def _transaction(db,report,jobs,schemas,case,quota,links):
         if count!=len(current):
             raise ValueError('编辑用例需要传入整张单的所有保留行和显式删除行')
         if report.find('ReportWriteAttr/TopVerifier') is not None:
-            trial=replay(report,[dict(values=values,rows=current,today=case.get('today'),expect='allow')])['cases'][0]
+            payload=dict(values=values,rows=current,today=case.get('today'),params=case.get('params',{}),expect='allow')
+            trial=replay(report,[payload])['cases'][0]
+            if trial['unknown'] or 'datasets' in case:
+                from .form_replay import run_cases
+                trial=run_cases(report,[payload],case.get('datasets'))['cases'][0]
             if trial['unknown']:
                 raise ValueError("存在无法回放的校验，不能用拒绝代替未验证")
             if trial['failures']:
@@ -172,7 +183,7 @@ def _transaction(db,report,jobs,schemas,case,quota,links):
 def fr_test_writeback_transaction(viewlet: str, catalog: list[dict[str,Any]], relations: list[dict[str,Any]],
                                   cases: list[dict[str,Any]], sheet: str | None=None,
                                   quota: dict[str,Any] | None=None) -> dict:
-    """按同页两个提交器真实映射，在全新 SQLite 内存库依次测试新增、重复提交、修改、删除、唯一键和失败回滚。cases=[{action:"new",values:{A1:"O1"},rows:[{op:"insert",values:{B2:1,C2:2}}],expect:"allow",blank_fields:["C2"],normalize:[]}]。edit 传全部保留行及删除键。quota={group:"SKU",quantity:"QTY",limits:{A:100},other:{A:25}} 用提交后的全库合计检测多单抢占。不会连接业务库或执行 CPT 脚本。"""
+    """按同页两个提交器真实映射，在全新 SQLite 内存库依次测试新增、重复提交、修改、删除、唯一键和失败回滚。cases=[{action:"new",values:{A1:"O1"},rows:[{op:"insert",values:{B2:1,C2:2}}],expect:"allow",blank_fields:["C2"],normalize:[]}]。edit 传全部保留行及删除键。可为每个用例提供 datasets、params、today 推导校验公式与分组占用。quota={group:"SKU",quantity:"QTY",limits:{A:100},other:{A:25}} 用提交后的全库合计检测多单抢占。不会连接业务库或执行 CPT 脚本。"""
     _,_,_,root,meta=source(viewlet)
     base=dict(**meta,submit_executed=False,runtime_verified=False,scope='SQLite 隔离事务。按顺序回查提交结果，不证明平台事务或并发锁')
     try:
@@ -181,7 +192,7 @@ def fr_test_writeback_transaction(viewlet: str, catalog: list[dict[str,Any]], re
         jobs=inspect_sheet(report,0)['submitters']
         if (not check['passed'] or len(jobs)!=2 or not relations or not 1<=len(cases)<=50
                 or any(j['kind']!='builtin' or not all(_columns(j).values()) or j['events']
-                       or j.get('conditional') for j in jobs)):
+                       or (j.get('conditional') and not j.get('nonblank_fields')) for j in jobs)):
             raise ValueError('需要通过映射审计的同页主从两个直接格提交器、完整 relations 和 1–50 组用例')
         links=[(r['master']['column'],r['detail']['column']) for r in relations
                if all(r[k]['sheet']==report.get('name') and r[k]['submitter']==jobs[i]['name']

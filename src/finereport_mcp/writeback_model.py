@@ -129,6 +129,9 @@ def _submit(node,cells,order,depth=0):
                             for cond in config.findall('Condition'))
     if len(config.findall('Condition'))>1 or len(config.findall('UpdateAttr'))>1:
         item['unknown_nodes'].append('duplicate guards')
+    if item['conditional']:
+        from .form_native import filter_fields
+        item['nonblank_fields']=filter_fields(config)
     table=attrs(config,'Table')
     fields=[_mapping(c,cells) for c in config.findall('ColumnConfig')]
     item.update(table=table.get('name') if len(config.findall('Table'))==1 else None,

@@ -165,6 +165,9 @@ def _cells(row,cells):
 
 
 def replay(report,cases):
+    if any(set(c)&{'datasets','outputs','edits','row_ops'} for c in cases):
+        from .form_replay import run_cases
+        return run_cases(report,cases)
     cells=cell_index(report)
     actual=list(validators(report))
     if not actual or len(actual)>128:
@@ -218,7 +221,17 @@ def replay(report,cases):
 
 def fr_test_template_rules(viewlet: str, cases: list[dict[str,Any]], sheet: str | None=None) -> dict:
     """从 CPT 读取校验公式并逐行回放。例 cases=[{name:"上限",values:{E1:100},rows:[{B6:"A",G6:45},{B6:"A",G6:56}],expect:"reject",failed_rule:"cap"}]。表头 values、明细 rows 均用设计格名，参数放 params，today 可传 YYYY-MM-DD。缺失数据或未知公式不计通过。"""
-    return _response(viewlet,sheet,replay,cases)
+    def with_dependencies(report,cases):
+        first=replay(report,cases)
+        if any(r['unknown'] for r in first['cases']) and not any('datasets' in c for c in cases):
+            from .form_replay import run_cases
+            auto=run_cases(report,cases)
+            for r,computed in zip(first['cases'],auto['cases']):
+                if r['unknown'] and not computed['unknown']:
+                    r.update(computed,derived_automatically=True)
+            first['passed']=all(r['matched'] for r in first['cases'])
+        return first
+    return _response(viewlet,sheet,with_dependencies,cases)
 
 
 def policy(report,states):

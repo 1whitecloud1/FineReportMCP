@@ -97,7 +97,7 @@ def fr_set_cell_widget(viewlet: str, coord: str, widget_type: str, options: dict
                        sheet: str | None = None, block: int = 0, output_viewlet: str | None = None,
                        replace: bool = False, dry_run: bool = False) -> dict:
     """先用 fr_inspect_cell_properties 核对原控件和合并范围。dry_run=true 只试改。配置单元格控件。text,textarea,number,date,combo,combo_check,checkbox,radio,checkbox_group,tree_combo,tree,file,button。
-    options 可传 name、description 以及适用的 label/watermark/leaf_only/full_path/max_files。更换类型或 none 移除要 replace=true。"""
+    options 可传 name、description 以及适用的 label/watermark/leaf_only/full_path。文件控件可传 {max_files:1,image_types:["png","jpg"],max_size_kb:2048,image_preview:true}，预览需浏览器验证。更换类型或 none 移除要 replace=true。"""
     doc = CPT(viewlet, sheet, block)
     c = configure_widget(doc, coord, widget_type, options, replace)
     return doc.save(output_viewlet, dry_run=dry_run, coord=coord_of(c), widget=describe_widget(c))
@@ -127,7 +127,7 @@ def configure_widget(doc, coord, widget_type, options, replace):
     if kind in TREES:
         supported.update(['leaf_only', 'full_path'])
     if kind == 'file':
-        supported.add('max_files')
+        supported.update({'max_files','image_types','max_size_kb','image_preview'})
     if not isinstance(opts, dict) or opts.keys() - supported:
         raise InputIssue(f'options 与 {kind} 不匹配，允许字段 ' + '、'.join(sorted(supported)))
     if old is None or widget_kind(old) != kind:
@@ -170,6 +170,19 @@ def configure_widget(doc, coord, widget_type, options, replace):
             child(w, 'TreeAttr').set(attr, boolean(opts[k]))
     if 'max_files' in opts:
         child(w, 'FileAttr').set('maxlength', str(number(opts['max_files'], 1, 100, integer=True)))
+    if kind=='file':
+        attr=child(w,'FileAttr')
+        if 'image_types' in opts:
+            types=opts['image_types']
+            if not isinstance(types,list) or not types or any(t not in ('jpg','jpeg','png','gif','webp','bmp') for t in types):
+                raise InputIssue('image_types 传 jpg/jpeg/png/gif/webp/bmp 数组')
+            attr.set('accept','|'.join(dict.fromkeys(types)))
+        if 'max_size_kb' in opts:
+            attr.set('maxSize',str(float(number(opts['max_size_kb'],1,102400,integer=True))))
+        if 'image_preview' in opts:
+            boolean(opts['image_preview'])
+            from .form_native import image_preview
+            image_preview(w,opts['image_preview'])
     return c
 
 

@@ -72,14 +72,17 @@ def fr_set_cell_properties(viewlet: str, coord: str, properties: dict[str, Any],
     """另存 CPT。properties 可设 expand(none/vertical/horizontal)、left_parent/top_parent(坐标/default/none)、
     horizontal_stretch/vertical_stretch、multiple、adjust(default/none/height/width)、tooltip、preview_content、
     print_content、print_zero、preview_background、print_background、hide_overflow、行分页 page_before/page_after、
-    列分页 page_before_column/page_after_column。"""
+    列分页 page_before_column/page_after_column，insert_policy 支持 original、empty、{mode:"default",value:1}。"""
     doc = CPT(viewlet, sheet, block)
     c = doc.cell(coord, True)
     p = properties
     flags = {'horizontal_stretch': 1, 'vertical_stretch': 2}
     pages = {'page_before': 'pageBeforeRow', 'page_after': 'pageAfterRow',
              'page_before_column':'pageBeforeColumn','page_after_column':'pageAfterColumn'}
-    keys(p, {*flags, *pages, *GUI, 'expand', 'multiple', 'left_parent', 'top_parent', 'adjust', 'tooltip'})
+    keys(p, {*flags, *pages, *GUI, 'expand', 'multiple', 'left_parent', 'top_parent', 'adjust', 'tooltip','insert_policy'})
+    if 'insert_policy' in p:
+        from .form_native import set_policy
+        set_policy(c,p['insert_policy'])
     exp = child(c, 'Expand')
     if 'expand' in p:
         if p['expand'] not in EXPAND:

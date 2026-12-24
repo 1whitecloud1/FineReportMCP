@@ -114,7 +114,9 @@ def describe(name, schema):
         props["replace"]["description"] = "仅在确认移除原控件事件及字典后设为 true，类型相同可局部修改"
         props["options"]["description"] = "name、description。文本及数字用 watermark，按钮用 label，树用 leaf_only/full_path，文件用 max_files"
         props["options"]["anyOf"] = [_object(dict(name=STRING, description=STRING, label=STRING,
-            watermark=STRING, leaf_only=BOOL, full_path=BOOL, max_files={"type":"integer","minimum":1,"maximum":100}),
+            watermark=STRING, leaf_only=BOOL, full_path=BOOL, max_files={"type":"integer","minimum":1,"maximum":100},
+            image_types=_array({"enum":["png","jpg","jpeg","gif","bmp","webp"]}),image_preview=BOOL,
+            max_size_kb={"type":"integer","minimum":1,"maximum":102400}),
             additionalProperties=False), {"type":"null"}]
     elif name == "fr_create_dataset":
         from .datasets import SUPPORTED

@@ -72,7 +72,7 @@ mcp = FastMCP(
         "两报表同键用 fr_reconcile_reports。Web 固定行数用 fr_set_production_pagination，填报页面用 fr_set_writeback_page。"
         "按用户表样用 fr_validate_requirements 核对必需列和控件，FRDemo 双层联动再用 fr_test_param_scenarios 试算。"
         "用 fr_preview_verify 验收 CSV。静态通过和快照试算不代表在线预览成功。"
-        "控件写前先 fr_inspect_cell_properties 查 anchor_coord 及类型，替换前核对事件与字典。更新前用 fr_list_datasets 查源版本，不存在时用 fr_create_dataset。改 SQL 先查 fr_check_dataset_dependencies，D002 须修复字段依赖，禁止只换路径重复调用。主从填报优先 fr_build_writeback 一次配置控件、公式、主键和原生按钮。事件用 fr_set_cell_event，禁止固定行号和轮询覆盖合计。填报先 fr_validate_writeback_mapping 和 fr_audit_js_dependencies。按工单声明通用业务规则、状态和正反用例。分组限额用 fr_set_group_validation。用 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules 复核实际 CPT。fr_simulate_writeback 仅为参考。用 fr_test_writeback_transaction 隔离试算、fr_verify_writeback_runtime 预览回查。交付必须用 fr_writeback_delivery 核对最终文件、哈希及缺失证据，禁止把参考或离线分写成实测。相同错误禁止换文件名重试。CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback，核对完整键及单据过滤。仅配置，绝不执行提交。"
+        "控件写前先 fr_inspect_cell_properties 查 anchor_coord 及类型，替换前核对事件与字典。更新前用 fr_list_datasets 查源版本，不存在时用 fr_create_dataset。改 SQL 先查 fr_check_dataset_dependencies，D002 须修复字段依赖，禁止只换路径重复调用。主从填报优先 fr_build_writeback 一次配置控件、公式、主键和原生按钮。事件用 fr_set_cell_event，禁止固定行号和轮询覆盖合计。填报先 fr_validate_writeback_mapping 和 fr_audit_js_dependencies。按工单声明通用业务规则、状态和正反用例。分组限额用 fr_set_group_validation。用 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules 复核实际 CPT。先 fr_audit_datasource_sql 核对目标库版本，用 fr_inspect_form_behavior 和 fr_configure_form_behavior 核对插行公式、隐藏行列和空行过滤。用 fr_generate_acceptance_cases 和 fr_replay_form 从输入与样本推导公式。fr_simulate_writeback 仅为参考。用 fr_test_writeback_transaction 隔离试算、fr_verify_writeback_runtime 预览回查。独立阅卷用 fr_score_acceptance 和阅卷人登记的 profile_id。自检分不能代替独立评分。交付必须用 fr_writeback_delivery 核对最终文件、哈希及缺失证据，禁止把参考或离线分写成实测。相同错误禁止换文件名重试。CPT 填报先 fr_inspect_writeback，再 fr_set_writeback 和 fr_validate_writeback，核对完整键及单据过滤。仅配置，绝不执行提交。"
         "CPT 图表用 fr_inspect_chart、fr_list_chart_types 和 fr_create_chart / fr_edit_chart。"
         "CPT 数据列先 fr_inspect_data_column，再用 fr_manage_data_column_batch 预检与另存。"
         "CPT 单元格先 fr_inspect_cell_properties 和 fr_inspect_cell_interactions，悬浮元素先 fr_list_float_elements。"
@@ -552,7 +552,7 @@ def fr_db_probe(
 ) -> dict[str, Any]:
     """只读探库。action 仅 tables、columns、indexes、relations、profile。默认本地库，除 tables 外需 table。
     查列优先 fr_schema_columns，去重用 fr_db_distinct(table,column)，此工具不接收 type。外部库指定 dialect 和 schema。
-    degraded_sql 仅为参考 SQL。db19c 等 DBX 连接用 mcp__dbx__schema_columns(source,owner,table)。"""
+    degraded_sql 仅为参考 SQL。国产库 dm8、kingbase8、oceanbase4:mysql、opengauss6、gaussdb8、tidb8 支持 tables、columns 参考查询。db19c、dameng 等 DBX 连接用 mcp__dbx__schema_columns(source,owner,table)。"""
     return probe_database(
         dialect=dialect,
         action=action,
@@ -680,10 +680,21 @@ from .form_rules import fr_validate_business_rules, fr_set_group_validation, fr_
 from .form_audit import fr_validate_writeback_mapping, fr_audit_js_dependencies
 from .form_lab import fr_verify_writeback_runtime, fr_test_writeback_transaction
 from .writeback_audit import fr_writeback_delivery
+from .form_acceptance import fr_score_acceptance
+from .acceptance_cases import fr_generate_acceptance_cases
+from .form_replay import fr_replay_form
+from .form_native import fr_configure_form_behavior, fr_inspect_form_behavior
+from .datasource_audit import fr_audit_datasource_sql
 from .writeback_sim import fr_simulate_writeback
 from .cpt_versions import fr_version_cpt
 
 for tool in (fr_validate_writeback_mapping,
+             fr_configure_form_behavior,
+             fr_inspect_form_behavior,
+             fr_audit_datasource_sql,
+             fr_replay_form,
+             fr_generate_acceptance_cases,
+             fr_score_acceptance,
              fr_validate_business_rules,
              fr_set_group_validation,
              fr_validate_edit_policy,

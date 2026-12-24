@@ -200,7 +200,7 @@ async def exercise(folder, base):
     async with session() as (reader, writer), ClientSession(reader, writer) as client:
         info = await client.initialize()
         tools = {t.name for t in (await client.list_tools()).tools}
-        assert info.serverInfo.version == "1.3.0" and len(tools) == 194 and EXPECTED <= tools
+        assert info.serverInfo.version == "1.4.0" and len(tools) == 200 and EXPECTED <= tools
         assert len(EXPECTED) == 33
         assert not tools.intersection({"fr_apply_publish","fr_apply_mount","fr_apply_schedule","fr_restore_template_version"})
         for i,(intent, args) in enumerate([
@@ -307,7 +307,7 @@ async def exercise(folder, base):
                 assert result["rows"] == [{"area":"East"}]
         error = await call("fr_get_online_template_params", False, template_id="online:not-allowed")
         assert error["code"] == "directory_forbidden"
-    print("1.3.0: 194 tools / 5 resources; 33/33 delivery tools exercised; 14/14 online mock + offline; 3/3 local intentions; "
+    print("1.4.0: 200 tools / 5 resources; 33/33 delivery tools exercised; 14/14 online mock + offline; 3/3 local intentions; "
           "3/3 online resources; 5 export types + FVS; actual platform=not_verified")
 
 

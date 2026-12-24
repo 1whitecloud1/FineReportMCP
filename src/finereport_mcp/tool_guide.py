@@ -56,6 +56,12 @@ EXAMPLES = {
                              "reference_keys":["订单ID","产品ID"]},
     "fr_set_production_pagination": {"viewlet":"example.cpt","fixed_rows":30,"horizontal_center":True},
     "fr_set_cell_event":{"viewlet":"events.cpt","coord":"B2","event":"stopedit","js":"var value=this.getValue();","dry_run":True},
+    "fr_inspect_form_behavior":{"viewlet":"expense.cpt"},
+    "fr_configure_form_behavior":{"viewlet":"events.cpt","output_viewlet":"adjusted.cpt","behavior":{"insert_policies":{"B2":"empty"},"hide_columns":["R"]},"dry_run":True},
+    "fr_replay_form":{"viewlet":"expense.cpt","cases":[{"name":"travel","values":{"A1":"D"},"rows":[{"B6":"travel","C6":40}],"expect":"allow","outputs":{"D6":[80]}}]},
+    "fr_audit_datasource_sql":{"viewlet":"expense.cpt","targets":{"LAB":"oracle19c"}},
+    "fr_generate_acceptance_cases":{"plan":{"base":{"today":"2026-01-05","values":{"A1":"D"},"rows":[{"A2":"A","C2":4},{"A2":"B","C2":5}]},"detail_fields":["A2","C2"],"rules":[{"name":"required","operator":"not_empty","cell":"A1"}]}},
+    "fr_score_acceptance":{"viewlet":"expense.cpt","profile_id":"Travel-01"},
     "fr_build_writeback":{"viewlet":"grid.cpt","output_viewlet":"reviewed.cpt","form":{"toolbar":{"verify":True,"submit":True},"row_buttons":[{"coord":"C2","target":"A2","action":"append"}]}},
     "fr_validate_business_rules":{"viewlet":"example.cpt","rules":[{"name":"limit","cell":"H6","operator":"<=","other":"G6"}]},
     "fr_validate_edit_policy":{"viewlet":"example.cpt","states":[{"name":"confirmed","values":{"A1":"C"},"locked":["B1"],"append":False,"delete":False,"submit":False}]},
@@ -362,7 +368,21 @@ def diagnose(name, data, *, preflight=False, checks=None):
             if not data["output_viewlet"].lower().endswith(".cpt"):
                 return "output_viewlet 应为以 .cpt 结尾的相对路径"
             data = dict(data, spec=spec)
+        if name == "fr_audit_datasource_sql":
+            from .datasource_audit import target
+            if (data.get('viewlet') is None)==(data.get('sql') is None):
+                return 'viewlet 和 sql 二选一'
+            if not 1<=len(data.get('targets',{}))<=128 or data.get('sql') is not None and set(data['targets'])!={'*'}:
+                return 'targets 按连接名提供版本。直接传 sql 时用 {"*":"dm8:oracle"}'
+            try:
+                for version in data['targets'].values():
+                    target(version)
+            except ValueError as e:
+                return str(e)
         if name == "fr_db_dry_run":
+            from .domestic_sql import profile
+            if profile(data.get('dialect','sqlite')):
+                return 'D003 国产库未绑定专用驱动，请用 fr_audit_datasource_sql 按产品版本与兼容模式静态检查，未执行 SQL'
             from .db_probe import prepare_dry_sql, check_dry_plan
             sql = data["sql"]
             cleaned = prepare_dry_sql(sql, data.get("params"))
@@ -450,7 +470,7 @@ def error_message(name, reason):
 
 DATASET_TRIALS = {"fr_create_dataset", "fr_update_dataset", "fr_delete_dataset", "fr_rename_dataset",
                   "fr_copy_dataset"}
-WRITEBACK_TRIALS = {"fr_set_group_validation", "fr_set_writeback", "fr_manage_writeback_fields", "fr_set_writeback_keys",
+WRITEBACK_TRIALS = {"fr_configure_form_behavior","fr_set_group_validation", "fr_set_writeback", "fr_manage_writeback_fields", "fr_set_writeback_keys",
                     "fr_set_writeback_type", "fr_set_report_validation", "fr_manage_submit_events",
                     "fr_set_writeback_page", "fr_set_production_pagination", "fr_build_writeback", "fr_set_cell_event", "fr_version_cpt"}
 TRIALS = DATASET_TRIALS | WRITEBACK_TRIALS | {
@@ -502,7 +522,7 @@ def _trial(name, arguments, result):
         return "dataset_name 存在引用或依赖无法确定，先用 fr_check_dataset_dependencies 核对"
     if outcome.get("code") == "P002":
         return "P002 源版本已变化，请重新检查模板版本和 expected_source_sha256"
-    if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt","fr_set_group_validation"):
+    if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt","fr_configure_form_behavior","fr_set_group_validation"):
         return str(outcome.get("error","填报预检未通过"))[:320]
     if name in WRITEBACK_TRIALS or name == "fr_validate_writeback":
         for risk in outcome.get("business_risks",[]):

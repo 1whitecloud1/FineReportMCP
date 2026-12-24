@@ -28,13 +28,13 @@ def verify(folder, check_sums=False):
         assert not re.search(r"(?im)^\s*#?\s*FR_\w*(?:PASSWORD|COOKIE|TOKEN|DSN)[ \t]*=[ \t]*[^\s#]", sample)
         info = json.loads(z.read("src/finereport_mcp/api_contract.json"))
         assert info["version"] == __version__ and info["schema_version"] == "1.0.0"
-        assert not info["platform_write"] and len(info["tools"]) == 194 and len(info["resources"]) == 5
+        assert not info["platform_write"] and len(info["tools"]) == 200 and len(info["resources"]) == 5
         table = z.read("README.md").decode("utf8").split("## 工具清单")[1].split("## 其他客户端")[0]
         assert sorted(re.findall(r"fr_\w+", table)) == sorted(info["tools"])
         assert sorted(re.findall(r"finereport://[\w/]+", table)) == sorted(info["resources"])
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())
         assert sum(row["legacy"] for row in info["tools"].values()) == 49
-        print("PASS source", len(expected), "allowlisted inputs; documented 194 tools, 5 resources")
+        print("PASS source", len(expected), "allowlisted inputs; documented 200 tools, 5 resources")
 
     runtime = {name[4:]: p for name, p in expected.items() if name.startswith("src/")}
     native = {name.split("/")[-1]: p for name, p in expected.items() if name.endswith(".java")}

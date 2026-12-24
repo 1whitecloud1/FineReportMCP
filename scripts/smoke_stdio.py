@@ -20,9 +20,9 @@ async def main():
                                    env={'FR_BASE_URL': 'offline://not-authorized'} if offline else None)
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
         init = await session.initialize()
-        assert init.serverInfo.version == '1.3.0', init.serverInfo
+        assert init.serverInfo.version == '1.4.0', init.serverInfo
         tools = await session.list_tools()
-        assert len(tools.tools) == 194
+        assert len(tools.tools) == 200
         assert len((await session.list_resources()).resources) == 5
         print('MCP ready', init.serverInfo.version, len(tools.tools), 'tools in', round(monotonic()-start, 2), 's')
 

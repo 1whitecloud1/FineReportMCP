@@ -188,7 +188,7 @@ p._mcpRowMax=max;"""%(widget,seed,x,"0" if event=="afterload" else "p._mcpRowMax
 
 
 def _configure(doc, form, catalog, relations):
-    keys(form,{"widgets","formulas","events","readonly","linkages","row_key","row_buttons","toolbar","normalize","clear_when_zero",
+    keys(form,{"behavior","widgets","formulas","events","readonly","linkages","row_key","row_buttons","toolbar","normalize","clear_when_zero",
                "submitters","order","validators","unload_check"},"form")
     for n,item in enumerate(_list(form,"widgets")):
         keys(item,{"coord","widget_type","options","replace","dictionary"},f"widgets[{n}]")
@@ -258,6 +258,9 @@ def _configure(doc, form, catalog, relations):
             raise ValueError('配置提交器和校验器需要 catalog')
         _no_execution(changes)
         patch_sheet(child(doc.report,'ReportWriteAttr'),doc.report,dict(sheet=doc.sheet,**changes))
+    if 'behavior' in form:
+        from .form_native import configure
+        configure(doc,form['behavior'])
     report=review(doc.root,catalog,relations)
     if not report['passed']:
         raise ValueError("填报失败 "+str((report['issues']+[m for s in report['sheets'] for m in s['issues']])[:4]))
@@ -268,7 +271,7 @@ def fr_build_writeback(output_viewlet: str | None, form: dict[str,Any], viewlet:
                        spec: dict[str,Any] | None=None, sheet: str | None=None,
                        catalog: list[dict[str,Any]] | None=None, relations: list[dict[str,Any]] | None=None,
                        dry_run: bool=True, expected_source_sha256: str | None=None) -> dict:
-    """原子构建主从填报，默认预检。新建传 fr_build_cpt 的 spec，修改传 viewlet，二选一。form 可传 normalize:["D6"] 在结束编辑时去除首尾空格并转大写，clear_when_zero:[{coord:"H6",clear:["M6"]}] 同行清零联动。两者不覆盖既有 stopedit。支持 widgets:[{coord,widget_type,options?,dictionary?,replace?}]、formulas:[{coord,formula,parent?,replace?}]、events:[{coord,event,js,replace?} 或 {page:true,event,js}]、readonly:[{coord,when:{formula}}]、linkages:[{coord,clear:["D6","G6"]}]、row_key:{anchor:"B6",coord:"P6",max_cell:"B4"}、row_buttons:[{action:"append"或"delete",coord,target}]、toolbar:{submit:true,verify:true}、unload_check、submitters/order/validators 同 fr_set_writeback。主从请传 catalog 和 relations。只另存一个 CPT，不执行提交。"""
+    """原子构建主从填报，默认预检。新建传 fr_build_cpt 的 spec，修改传 viewlet，二选一。form.behavior 可批量设插行继承、隐藏、过滤、面板和动态提示，见 fr_configure_form_behavior。form 可传 normalize:["D6"] 在结束编辑时去除首尾空格并转大写，clear_when_zero:[{coord:"H6",clear:["M6"]}] 同行清零联动。两者不覆盖既有 stopedit。支持 widgets:[{coord,widget_type,options?,dictionary?,replace?}]、formulas:[{coord,formula,parent?,replace?}]、events:[{coord,event,js,replace?} 或 {page:true,event,js}]、readonly:[{coord,when:{formula}}]、linkages:[{coord,clear:["D6","G6"]}]、row_key:{anchor:"B6",coord:"P6",max_cell:"B4"}、row_buttons:[{action:"append"或"delete",coord,target}]、toolbar:{submit:true,verify:true}、unload_check、submitters/order/validators 同 fr_set_writeback。主从请传 catalog 和 relations。只另存一个 CPT，不执行提交。"""
     from .server import fr_build_cpt
     from .xml_engine import next_version_viewlet
     try:

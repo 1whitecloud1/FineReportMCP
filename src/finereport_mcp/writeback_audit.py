@@ -93,7 +93,7 @@ def fr_score_writeback(viewlet: str, catalog: list[dict[str,Any]], relations: li
                        detail_rows: int=100, rules: list[dict[str,Any]] | None=None,
                        states: list[dict[str,Any]] | None=None, cases: list[dict[str,Any]] | None=None,
                        sheet: str | None=None) -> dict:
-    """主从填报技术评分。rules、states、cases 对应 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules。缺证据不计分。拒绝用例指定 failed_rule 覆盖每条规则，至少一个正例。静态 50 分，实测 50 分保留待评。"""
+    """主从填报自检。自报证据不计独立验收分，正式阅卷用 fr_score_acceptance。rules、states、cases 对应 fr_validate_business_rules、fr_validate_edit_policy、fr_test_template_rules。缺证据不计分。拒绝用例指定 failed_rule 覆盖每条规则，至少一个正例。静态 50 分，实测 50 分保留待评。"""
     from .form_audit import js_audit
     from .form_rules import fr_validate_business_rules,fr_validate_edit_policy,fr_test_template_rules
     from .layout_tools import fr_check_pagination
@@ -113,7 +113,7 @@ def fr_score_writeback(viewlet: str, catalog: list[dict[str,Any]], relations: li
     if any(x.get('source_sha256')!=meta['source_sha256'] for x in (pages,check)):
         raise ValueError("评分时版本已变化")
     evidence={}
-    missing=[]
+    missing=['reviewer_plan']
     failed=[]
     for key,data,fn in [('rules',rules,fr_validate_business_rules),('states',states,fr_validate_edit_policy),
                         ('cases',cases,fr_test_template_rules)]:
@@ -164,14 +164,14 @@ def fr_score_writeback(viewlet: str, catalog: list[dict[str,Any]], relations: li
     points=sum(n for _,n,y in tests if y)
     if points<50 and status=='pending_runtime':
         status='incomplete'
-    return dict(**meta,static_score=points,static_max=50,
+    return dict(**meta,static_score=points,static_max=50,score_kind='self_check',independent=False,
                 rubric=[dict(item=k,points=n,earned=n if ok else 0) for k,n,ok in tests],
                 runtime_score=None,runtime_max=50,accepted=False,submit_executed=False,
                 status=status,missing_evidence=missing,failed_evidence=failed,evidence=evidence,
                 js=js,mapping_findings=check.get('mapping_findings',[]),
                 issues=check.get('issues',[])+[i for sh in check.get('sheets',[]) for i in sh['issues']]
                        +([check['error']] if check.get('error') else []),warnings=check.get('warnings',[]),
-                scope="技术检查，未验证页面交互和数据库结果，不代替业务阅卷")
+                scope="自检分。调用方提供证据不计独立验收分，正式阅卷使用 fr_score_acceptance。未验证页面交互和数据库结果")
 
 
 def fr_writeback_delivery(viewlet: str, catalog: list[dict[str,Any]],
@@ -195,4 +195,4 @@ def fr_writeback_delivery(viewlet: str, catalog: list[dict[str,Any]],
     return dict(**meta,bytes=len(raw),sheets=info['sheets'],row_buttons=buttons,toolbar=info['buttons'],
                 datasets=[d.get('name') for d in root.findall('TableDataMap/TableData')],
                 status=score['status'],score=score,submit_executed=False,accepted=False,
-                summary=f"共 {len(info['sheets'])} 张工作表、{len(buttons)} 个单元格按钮。静态 {score['static_score']}/50，运行待评。")
+                summary=f"共 {len(info['sheets'])} 张工作表、{len(buttons)} 个单元格按钮。自检 {score['static_score']}/50，运行待评。")
