@@ -1,6 +1,7 @@
 """通用语义网格报表构建与增量编辑引擎（屏蔽 FineReport 原始 XML 细节）。"""
 from __future__ import annotations
 
+from .storage import is_formula, formula_node
 import re
 import uuid
 import xml.etree.ElementTree as ET
@@ -1242,11 +1243,11 @@ def inspect_grid(
             elif o_el.get('t') == 'BiasTextPainter':
                 entry.update(kind='diagonal_header', diagonal_header=units.read_diagonal(o_el))
             elif o_el.get('t') == 'CC':
-                entry.update(kind='chart', bindings=charts.bindings(o_el))
-            elif o_el.attrib.get("class") == "com.fr.base.Formula":
+                entry.update(kind='chart', bindings=charts.inspect_bindings(o_el))
+            elif is_formula(o_el):
                 attr_el = o_el.find("Attributes")
                 entry["kind"] = "formula"
-                entry["value"] = (attr_el.text or "").strip() if attr_el is not None else ""
+                entry["value"] = (attr_el.text or "").strip().replace("]A", "]") if attr_el is not None else ""
             elif o_el.attrib.get("t") == "DSColumn":
                 summary = column_summary(c_el)
                 entry.update(kind="ds_col", value=summary["binding"], mode=summary["mode"],
@@ -1454,7 +1455,7 @@ def _set_cell(cells, spec, reg, datasets, root=None, column_warnings=None):
         if 'diagonal_header' in spec and original is not None and not (
                 (not original.attrib and not len(original)) or units.simple_diagonal(original)):
             raise InputIssue('斜线表头只可写入空白、纯文字或普通斜线格，请先核实原单元格内容')
-        formula = old.find("O[@class='com.fr.base.Formula']")
+        formula = formula_node(old)
         if spec.get('formula') is not None and formula is not None:
             attrs = formula.findall('Attributes')
             if len(attrs) != 1 or len(attrs[0]):
@@ -1613,7 +1614,7 @@ def _insert_column(report, cells, op, reg, datasets, root=None, column_warnings=
             cell.set('c', str(c + 1))
         elif c + span > at:
             cell.set('cs', str(span + 1))
-        formula = cell.find("O[@class='com.fr.base.Formula']/Attributes")
+        formula = formula_node(cell, attributes=True)
         if formula is not None and formula.text:
             formula.text = XML.CDATA(_shift_formula_cols(formula.text, at))
         exp = cell.find('Expand')

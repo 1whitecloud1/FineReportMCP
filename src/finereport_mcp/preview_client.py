@@ -461,6 +461,7 @@ def preview_screenshot(
     wait_ms: int = 2500,
     settings: Settings | None = None,
     writeback: bool = False,
+    visual_checks: list[str] | None = None,
 ) -> dict[str, Any]:
     """可选增强：用 Playwright 无头截图预览页并收集前端控制台报错。"""
     cfg = settings or Settings.load()
@@ -507,8 +508,21 @@ def preview_screenshot(
             if token:
                 page.context.add_cookies([{"url": cfg.base_url, "name": "fine_auth_token",
                                            "value": token, "httpOnly": True, "sameSite": "Strict"}])
-            page.on("console", lambda m: console_errors.append("console_error")
-                    if m.type == "error" and len(console_errors) < 20 else None)
+            def on_console(message):
+                if message.type != "error" or len(console_errors) >= 20:
+                    return
+                if visual_checks is not None:
+                    from urllib.parse import urlsplit
+                    url = (getattr(message, "location", {}) or {}).get("url", "")
+                    if (urlsplit(url).path == "/favicon.ico"
+                            and "Failed to load resource" in message.text and "404" in message.text):
+                        return
+                console_errors.append("console_error")
+
+            page.on("console", on_console)
+            if visual_checks is not None:
+                page.on("pageerror", lambda _: console_errors.append("script_error")
+                        if len(console_errors) < 20 else None)
             page.on("requestfailed", lambda r: failed_requests.append("request_failed")
                     if len(failed_requests) < 20 else None)
             response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
@@ -529,6 +543,10 @@ def preview_screenshot(
             if not (len(size) == 2 and all(type(v) is int and v > 0 for v in size)
                     and max(width, size[0]) * max(height, size[1]) <= 16_000_000):
                 raise ValueError("完整页面超出允许的截图范围")
+            metrics = None
+            if visual_checks is not None:
+                from .transfer_review import observe
+                metrics = observe(page, visual_checks)
             png = page.screenshot(type="png", full_page=True)
         finally:
             browser.close()
@@ -549,6 +567,7 @@ def preview_screenshot(
         "viewlet": rel,
         "url": _preview_url(cfg.base_url, {"viewlet": rel}),
         "screenshot_path": str(out_file),
+        **({"visual_metrics": metrics} if metrics is not None else {}),
         "ok": not console_errors and not failed_requests,
         "console_errors": console_errors[:20],
         "failed_requests": failed_requests[:20],

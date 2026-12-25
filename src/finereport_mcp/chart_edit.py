@@ -27,8 +27,8 @@ def _title(parent, value):
     put(parent,'O',value)
 
 
-def _base_axis(plot, axis, index):
-    kind = 'VanChartValueAxis' if axis=='Y' else 'VanChartAxis'
+def _base_axis(plot, axis, index, *, horizontal=False):
+    kind = 'VanChartValueAxis' if axis==('X' if horizontal else 'Y') else 'VanChartAxis'
     name = axis+'轴'+(str(index+1) if index else '')
     node=XML.SubElement(child(plot,axis+'AxisList'),'VanChartAxis',{'class':BASE+'attr.axis.'+kind})
     _title(child(node,'Title'),'')
@@ -76,8 +76,8 @@ def _plot(parent, kind, tag='Plot'):
     else:
         XML.SubElement(node,'VanChartRectanglePlotAttr',vanChartPlotType='custom' if kind=='dual_axis' else 'normal',
                        isDefaultIntervalBackground='true')
-        _base_axis(node,'X',0)
-        _base_axis(node,'Y',0)
+        _base_axis(node,'X',0,horizontal=kind=='bar')
+        _base_axis(node,'Y',0,horizontal=kind=='bar')
         if kind=='dual_axis':
             _base_axis(node,'Y',1)
             _dual(node)

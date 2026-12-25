@@ -1,6 +1,7 @@
 """Independent offline scoring. Only the reviewer CLI can register a fixed plan."""
 from __future__ import annotations
 
+from .storage import formula_node
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -120,7 +121,7 @@ def _requirements(root,report,native,req,cases):
     from .writeback_model import cell_index
     cells=cell_index(report)
     for ref in req.get('required_outputs',[]):
-        if (cells.get(ref) is None or cells[ref].find('O[@class="com.fr.base.Formula"]') is None or
+        if (cells.get(ref) is None or formula_node(cells[ref]) is None or
             not any(ref in c.get('outputs',{}) for c in cases if c['expect']=='allow')):
             missing.append('output:'+ref)
     for ref in req.get('required_events',[]):

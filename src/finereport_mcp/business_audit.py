@@ -39,13 +39,16 @@ class Review:
                     issues=self.issues, truncated=self.failed + self.warnings > len(self.issues), **fields)
 
 
-def simplicity(queries, *, candidate=False, databases=None):
+def simplicity(queries, *, candidate=False, databases=None, target=None):
     from .validators.query_review import review_query
+    from .validators.native_join import join_review
     field_checks = {}
     review = Review()
     cases = []
+    joins = []
     total = missing = 0
     for name, sql in queries.items():
+        joins.extend(dict(dataset=name,**row) for row in join_review(sql,target=target))
         local = (databases or {}).get(name, "FRDemo" if candidate else "").strip().casefold() == "frdemo"
         code, detail = review_query(sql, local=local)
         field_checks[name] = code or detail
@@ -67,7 +70,8 @@ def simplicity(queries, *, candidate=False, databases=None):
                            case_index=finding['index'],line=finding['line'],category=finding['category'],
                            tools=finding['tools'])
     return review.result(checked=len(queries),field_checks=field_checks,case_count=total,missing_reasons=missing,
-                         cases=cases,cases_truncated=total>len(cases))
+                         cases=cases,cases_truncated=total>len(cases),joins=joins[:100],joins_truncated=len(joins)>100,
+                         join_review_scope='静态建议，不证明关联键唯一、外键完整或结果等价。不会自动改写 SQL。')
 
 
 def _fields(query):

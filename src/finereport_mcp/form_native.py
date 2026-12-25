@@ -1,6 +1,7 @@
 """FineReport 11 native form behavior. Only modify explicitly selected cells and controls."""
 from __future__ import annotations
 
+from .storage import formula_node
 import re
 from typing import Any
 from lxml import etree as X
@@ -202,7 +203,7 @@ def configure(doc,spec):
     for idx in spec.get('copy_formulas',[]):
         row=number(idx,1,100000,integer=True)-1
         targets=[c for c in doc.report.findall('CellElementList/C')
-                 if c.get('r')==str(row) and c.find('O[@class="com.fr.base.Formula"]') is not None]
+                 if c.get('r')==str(row) and formula_node(c) is not None]
         if not targets:
             raise ValueError('该行没有可继承公式')
         for c in targets:
@@ -232,7 +233,7 @@ def behavior(report):
             continue
         if c.get('r') in active or c.find('CellInsertPolicy') is not None:
             policies[k]=policy_of(c)
-            if c.get('r') in active and c.find('O[@class="com.fr.base.Formula"]') is not None and policies[k]!='original':
+            if c.get('r') in active and formula_node(c) is not None and policies[k]!='original':
                 missing.append(k)
         if c.find('Widget/FileAttr') is not None:
             attr=c.find('Widget/FileAttr')

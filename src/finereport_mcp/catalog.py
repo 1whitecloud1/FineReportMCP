@@ -19,6 +19,7 @@ from .publication import checkpoint
 
 def _summary(path):
     tags = set()
+    board = None
     if path.suffix.lower() == '.fvs':
         board = Board(path)
         doc = board.root
@@ -33,18 +34,23 @@ def _summary(path):
         labels = [s.get('name', '') for s in doc.findall('Report')]
         if doc.find(".//O[@t='CC']") is not None:
             tags.add('图表')
-        if doc.find('.//ReportParameterAttr') is not None:
-            tags.add('参数')
+
         if doc.find(".//Expand[@dir='1']") is not None and doc.find(".//Expand[@dir='0']") is not None:
             tags.add('交叉表')
         for node in doc.findall('.//O/Attributes[@columnName]'):
             tags.add(node.get('columnName'))
+    from .examples import extract
+    try:
+        features = extract(doc,board) if path.suffix.lower() in ('.cpt','.fvs') else {}
+    except (ValueError,KeyError,TypeError,IndexError,AttributeError):
+        features = dict(warnings=['功能识别不完整'])
     return {'version': doc.get('releaseVersion'), 'pages': labels,
+            'features': features.get('features',{}), 'warnings':features.get('warnings',[]),
             'datasets': [d.get('name', '') for d in doc.findall('TableDataMap/TableData')],
             'tags': sorted(tags)}
 
 
-def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=None, cache_dir=None):
+def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=None, cache_dir=None, library=False):
     cfg = settings or Settings.load()
     if not cfg.reportlets_dir or not cfg.reportlets_dir.is_dir():
         raise ValueError('请配置 reportlets 目录')
@@ -62,7 +68,8 @@ def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=N
     with closing(sqlite3.connect(folder / filename, timeout=30)) as db, db:
         db.execute('CREATE TABLE IF NOT EXISTS templates(path TEXT PRIMARY KEY, stamp TEXT, meta TEXT)')
         previous = {k: (v, s) for k, v, s in db.execute('SELECT path, stamp, meta FROM templates')}
-        for path in root.rglob('*'):
+        base = root / 'demo' if library else root
+        for path in base.rglob('*'):
             checkpoint()
             kind = path.suffix.lower().lstrip('.')
             if kind not in ('cpt', 'frm', 'fvs') or not path.is_file() or not path.resolve().is_relative_to(root):
@@ -71,7 +78,7 @@ def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=N
             old = previous.pop(name, None)
             try:
                 stat = path.stat()
-                stamp = f'{stat.st_mtime_ns}:{stat.st_size}'
+                stamp = f'features-150.1:{stat.st_mtime_ns}:{stat.st_size}'
                 if not refresh and old and old[0] == stamp:
                     meta = json.loads(old[1])
                 else:
@@ -87,15 +94,20 @@ def search(query='', ext='all', limit=15, offset=0, refresh=False, *, settings=N
             if ext not in ('all', kind):
                 continue
             fields = [path.stem, name, ' '.join(meta['datasets'] + meta['pages']), ' '.join(meta['tags'])]
-            scores = [sum(weight for weight, field in zip((8, 4, 2, 1), fields) if t in field.casefold()) for t in terms]
+            from .examples import ALIASES
+            features = meta.get('features',{})
+            exact = [ALIASES.get(t,t) for t in terms if ALIASES.get(t,t) in features]
+            scores = [16 if ALIASES.get(t,t) in features else
+                      sum(weight for weight, field in zip((8, 4, 2, 1), fields) if t in field.casefold()) for t in terms]
             if scores and not all(scores):
                 continue
             matches.append({'viewlet': name, 'type': kind, 'score': sum(scores), 'version': meta['version'],
                             'datasets': meta['datasets'][:12], 'pages': meta['pages'][:10],
-                            'matched_tags': [t for t in meta['tags'] if any(q in t.casefold() for q in terms)][:5]})
-        db.executemany('DELETE FROM templates WHERE path=?', [(n,) for n in previous])
+                            'features':features,'warnings':meta.get('warnings',[]),
+                            'matched_tags': sorted(exact)+[t for t in meta['tags'] if any(q in t.casefold() for q in terms)][:5]})
+        db.executemany('DELETE FROM templates WHERE path=?', [(n,) for n in previous if not library or n.lower().startswith('demo/')])
     matches.sort(key=lambda item: (-item['score'], item['viewlet']))
     offset = max(0, offset)
     return {'indexed': dict(counts), 'updated': updated, 'errors': errors[:10], 'error_count': len(errors),
-            'total': len(matches), 'templates': matches[offset:offset + min(100, max(1, limit))]}
+            'total': len(matches), 'templates': matches if library else matches[offset:offset + min(100, max(1, limit))]}
 

@@ -101,7 +101,9 @@ def fr_manage_fvs_pages(viewlet: str,action: str='inspect',page: str | None=None
 def fr_add_fvs_widget(viewlet: str,widget_type: str,name: str,content: dict[str,Any],page: str | None=None,
                       layout: dict[str,Any] | None=None,parent: str | None=None,output_viewlet: str | None=None,
                       dry_run: bool=False,expected_source_sha256: str | None=None) -> dict:
-    """新增 title、rich_text、image、indicator、table、chart、query、query_button、tab。parent 支持组或标签页。"""
+    """新增 title、rich_text、image、indicator、table、chart、query、query_button、tab。parent 支持组或标签页。
+    indicator 的 content.data 传 dataset、category 和单项 values，content 可设 value_color、value_size、label_size、value_format(integer/decimal/auto)。
+    chart 的 content 支持 chart_type、data、title、colors、legend_visible、reverse_category、axis_size、legend_size、text_color。单环图传 doughnut、分类和一个值，不填 series。"""
     def change(b,g):
         p=graph.page(b,page)
         ancestor=graph.widget(p,parent) if parent is not None else None

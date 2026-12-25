@@ -9,11 +9,11 @@ from lxml import etree as X
 from PIL import Image
 
 from . import chart_edit
-from .cell_io import boolean, child, keys, named, number
+from .cell_io import boolean, child, color, keys, named, number
 from .chart_data import validate_sources
 from .chart_model import FUNCTIONS
 from .data_columns import _schema
-from .fvs import _color,_number,_set_text
+from .fvs import _color,_number,_set_text,_static_title
 from .fvs_graph import uid, disambiguate, resource_file, IMAGES, available
 from .storage import dump_xml
 
@@ -162,8 +162,36 @@ def table(spec):
     return dump_xml(root)
 
 
+def _chart_font(parent,size,tint):
+    font=child(parent,'FRFont')
+    font.attrib.update({'name':'Microsoft YaHei','size':str(8*number(size,8,64,integer=True)),'style':'0'})
+    child(child(font,'foreground'),'FineColor').attrib.update({'color':color(tint),'hor':'-1','ver':'-1'})
+
+
+def _chart_typography(plot,spec):
+    tint=spec.get('text_color','#253E55')
+    for axis in plot.findall('./*/VanChartAxis'):
+        attr=child(child(axis,'TextAttr'),'Attr')
+        attr.attrib.update({'alignText':'0','themed':'false'})
+        _chart_font(attr,spec.get('axis_size',17),tint)
+    legend=plot.find('Legend4VanChart/Legend')
+    if legend is not None:
+        child(legend,'Attr').set('themed','false')
+        _chart_font(legend,spec.get('legend_size',18),tint)
+    # New 11.x VanChart readers consume nested FineColor, not an OColor attribute.
+    fill=plot.find('newPlotFillStyle/AttrFillStyle')
+    if fill is not None and 'colors' in spec:
+        child(fill,'AFStyle').set('colorStyle','1')
+        child(fill,'FillStyleName').set('fillStyleName','')
+        child(fill,'PredefinedStyle').set('themed','false')
+        for entry in fill.findall('ColorList/OColor'):
+            value=entry.attrib.pop('colvalue')
+            X.SubElement(child(entry,'colvalue'),'FineColor',color=value,hor='-1',ver='-1')
+
+
 def chart(board,spec):
-    keys(spec,{'chart_type','data','title'},'图表')
+    keys(spec,{'chart_type','data','title','colors','legend_visible','reverse_category',
+               'axis_size','legend_size','text_color'},'图表')
     typ=spec.get('chart_type','column')
     if typ not in ('column','bar','line','area','pie','doughnut','radar'):
         raise ValueError('仅支持原生基础图表，复杂图表请复制现有组件')
@@ -173,6 +201,23 @@ def chart(board,spec):
     tree=chart_edit.create(typ,data,plain(spec.get('title',''),True))
     definition=tree.find('Chart/Chart/ChartDefinition')
     validate_sources(definition[0],board.root,None,None)
+    # One pie with multiple slices uses the dimension as the SERIES. A category
+    # with a single fixed summary column creates one full circle per row.
+    if typ in ('pie','doughnut') and 'series' not in data and len(data['values'])==1:
+        series=data['category']
+        if '无' in (_schema(board.root,data['dataset']) or ()):
+            raise ValueError('数据集包含名为无的字段，请给该列起别名再制作单环图')
+        tree=chart_edit.create(typ,dict(data,category='无',series=series),plain(spec.get('title',''),True))
+        validate_sources(tree.find('Chart/Chart/ChartDefinition')[0],board.root,None,None,retained_kind=typ)
+    obj=tree.find('Chart/Chart')
+    style={k:spec[k] for k in ('colors','legend_visible') if k in spec}
+    if style:
+        chart_edit.patch_style(obj,obj.find('Plot'),style)
+    _chart_typography(obj.find('Plot'),spec)
+    if 'reverse_category' in spec:
+        if typ not in ('column','bar','line','area'):
+            raise ValueError('reverse_category 仅支持分类轴图表')
+        chart_edit.patch_axis(obj.find('Plot'),dict(axis='y' if typ=='bar' else 'x',reverse=spec['reverse_category']))
     tree.tag='CC'
     tree.attrib.clear()
     tree.set('xmlVersion','20211223')
@@ -182,7 +227,7 @@ def chart(board,spec):
 
 def kpi(board,content):
     """Native Duchamp KPI2 is an ECharts field collection, not a van chart."""
-    keys(content,{'data','title'},'指标卡')
+    keys(content,{'data','title','value_color','value_size','value_format','label_size'},'指标卡')
     data=content.get('data')
     keys(data,{'dataset','category','values','aggregation'},'指标数据')
     source=named(data.get('dataset'),'数据集')
@@ -219,6 +264,21 @@ def kpi(board,content):
     heading=X.SubElement(chart,'ETitle')
     X.SubElement(heading,'attr',align='left',title=title)
     X.SubElement(heading,'moreAttr',isShow='true' if title else 'false',useHtml='false',floating='false')
+    graphic=X.SubElement(chart,'KPIGraphic')
+    def paint(parent,tint):
+        X.SubElement(parent,'FineColor',color=color(tint),hor='-1',ver='-1')
+    paint(child(child(graphic,'kpiGraphicAttr'),'themeColor'),'#007871')
+    fmt=content.get('value_format','auto')
+    patterns={'integer':'#,##0','decimal':'#,##0.00','auto':'#,##0.########'}
+    if not isinstance(fmt,str) or fmt not in patterns:
+        raise ValueError('value_format 仅支持 integer、decimal、auto')
+    X.SubElement(graphic,'Format',{'class':'com.fr.base.CoreDecimalFormat','roundingMode':'6'}).text=X.CDATA(patterns[fmt])
+    for key in ('title','name','value'):
+        part=child(child(graphic,key),'AutoCustomTextFont')
+        X.SubElement(part,'textFontAutoCustom',auto='false')
+        sz=number(content.get('value_size',32) if key=='value' else content.get('label_size',18),8,96,integer=True)
+        font=X.SubElement(part,'FRFont',name='Microsoft YaHei',style='1' if key=='value' else '0',size=str(sz*8))
+        paint(child(font,'foreground'),content.get('value_color','#102E49'))
     return dump_xml(root)
 
 
@@ -244,9 +304,11 @@ def add(board,p,kind,name,content,layout):
         else:
             keys(content,{'text'})
             title=plain(content.get('text'))
-        props.update(value=title,style={'fontSize':42 if kind=='indicator' else 24,'fontWeight':'bold'},
+        _static_title(w,title)
+        props.update(style={'fontSize':42 if kind=='indicator' else 24,'fontWeight':'bold'},
                      color='#FFFFFF',textAlign='center')
     elif kind=='rich_text':
+        w['version']='0.0.1'  # props.value uses the native pre-migration rich text format
         keys(content,{'runs'})
         runs=content.get('runs')
         if not isinstance(runs,list) or not 1<=len(runs)<=500:
@@ -272,8 +334,9 @@ def add(board,p,kind,name,content,layout):
             raise ValueError('图片资源不存在')
         props.update(asset={'type':'custom','value':rid},fillType='auto',hue=0)
     elif kind=='table':
+        w['version']='0.0.2'
         rid=resource(board,w['id']+'.ec',table(content),'ec',private=True)
-        props.update(configFile=rid,workbookName='',fitState=2)
+        props.update(configFile=rid,workbookName='',fitState=1)
     elif kind=='chart':
         payload,w['type']=chart(board,content)
         props['configFile']=resource(board,w['id']+'.chart',payload,'chart',private=True)

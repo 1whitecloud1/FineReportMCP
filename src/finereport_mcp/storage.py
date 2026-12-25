@@ -99,3 +99,16 @@ def unique(nodes, label):
     if len(items) != 1:
         raise ValueError(f'{label} 匹配到 {len(items)} 项，需要唯一的名称或 ID')
     return items[0]
+
+
+def is_formula(obj):
+    """Recognize both the full class name and FineReport's compact class alias."""
+    return obj is not None and (obj.get('class') == 'com.fr.base.Formula' or
+                                (obj.get('t'), obj.get('class')) == ('Formula', 'Formula'))
+
+
+def formula_node(cell, *, attributes=False):
+    obj = cell.find('O') if cell is not None else None
+    if is_formula(obj):
+        return obj.find('Attributes') if attributes else obj
+    return None

@@ -95,11 +95,15 @@ def _mapping(g,source,mapping):
     if not isinstance(mapping,dict) or not 1<=len(mapping)<=32:
         raise ValueError("mapping 要求 1 至 32 个源字段到目标参数的映射")
     fields=g.source_fields(source)
+    roles=g.chart_roles(source["id"])
     params=[]
     for k,v in mapping.items():
         if named(k) not in fields or not re.fullmatch(r"[^\W\d]\w{0,63}",named(v)):
             raise ValueError("源字段不在可证实的组件绑定中或参数名无效")
-        params.append(dict(type="field",name=v,value=k))
+        matched=[role for role,column in roles.items() if column==k]
+        if len(matched)>1:
+            raise ValueError("同名字段同时绑定分类和系列，无法确定点击角色")
+        params.append(dict(type="field",name=v,value=matched[0] if matched else k))
     if len({p["name"].casefold() for p in params})!=len(params):
         raise ValueError("目标参数重复")
     return params
@@ -186,8 +190,8 @@ def _change(g,page,w,action,event_id,actions,order,trigger,enabled):
     return event
 
 
-def _save(viewlet,output,dry,expected,change):
-    result=io.save(viewlet,output,dry,expected,change)
+def _save(viewlet,output,dry,expected,change,*,linkage_defaults=None):
+    result=io.save(viewlet,output,dry,expected,change,linkage_defaults=linkage_defaults)
     if result.get("ok"):
         result["preview"]="not_verified"
         result["next_action"]="授权后请用 fr_validate_fvs_interactions(preview=true) 检查 HTML，点击效果仍需实测。"
@@ -212,20 +216,54 @@ def fr_manage_fvs_events(viewlet:str, widget:str, action:str="inspect", event_id
     return _save(viewlet,output_viewlet,dry_run,expected_source_sha256,change)
 
 
+def _linkage_defaults(board, defaults):
+    """FineVis reads the initial value from the template, not just the EC filter."""
+    from lxml import etree as xml
+    if not defaults:
+        return
+    groups=board.store.get("parameterConfigs")
+    buckets=board.root.findall("Parameters")
+    if (not isinstance(groups,list) or not groups or len(buckets)!=1 or
+            any(not isinstance(g,list) or not all(isinstance(p,dict) for p in g) for g in groups)):
+        raise ValueError("模板参数结构不明确，请在设计器核对首屏参数")
+    bucket=buckets[0]
+    for name,value in defaults.items():
+        if not name.strip() or len(value)>1024 or value.lstrip().startswith(("=", "${")):
+            raise ValueError("filter_defaults 只接受普通文本值，不能用公式")
+        nodes=[p for p in bucket.findall("Parameter")
+               if (p.find("Attributes") is not None and p.find("Attributes").get("name","").casefold()==name.casefold())]
+        entries=[p for g in groups for p in g if str(p.get("name","")).casefold()==name.casefold()]
+        if nodes or entries:
+            if (len(nodes)==len(entries)==1 and nodes[0].find("Attributes").get("name")==name and
+                    nodes[0].find("O") is not None and not nodes[0].find("O").attrib and
+                    len(nodes[0].find("O"))==0 and (nodes[0].findtext("O") or "")==value and
+                    all(entries[0].get(k)==v for k,v in dict(name=name,type="string",value=value).items())):
+                continue
+            raise ValueError("filter_defaults 与已有模板参数冲突，未覆盖。请核对参数 "+name)
+        node=xml.SubElement(bucket,"Parameter")
+        xml.SubElement(node,"Attributes",name=name)
+        xml.SubElement(node,"O").text=xml.CDATA(value)
+        groups[0].append(dict(name=name,type="string",value=value))
+
+
 def fr_set_fvs_linkage(viewlet:str, source:str, target:str, mapping:dict[str,str], filters:dict[str,str]|None=None,
                        page:str|None=None,output_viewlet:str|None=None,dry_run:bool=False,
-                       expected_source_sha256:str|None=None) -> dict:
-    """点击 source 将 mapping 源列传入 target 参数。可同时指定 filters（.ec 目标列到参数的等值筛选），不覆盖已有条件。"""
+                       expected_source_sha256:str|None=None,filter_defaults:dict[str,str]|None=None) -> dict:
+    """点击 source 将 mapping 源列传入 target 参数，原生图表分类和系列自动转 CATEGORY/SERIES。
+    filters 为 .ec 目标列到参数的等值筛选，可用 filter_defaults 为筛选参数设置模板级首屏默认文本值，同时作用于同名参数。已有值冲突时拒绝，不覆盖已有条件。"""
     def change(b,g):
+        if filter_defaults is not None and (not filters or not isinstance(filter_defaults,dict)
+                or not set(filter_defaults)<=set(filters.values()) or any(not isinstance(v,str) for v in filter_defaults.values())):
+            raise ValueError("filter_defaults 只能指定 filters 使用的参数名和默认文本值")
         p=graph.page(b,page)
         w,dst=graph.widget(p,source),graph.widget(p,target)
         e=_change(g,p,w,"add",None,[dict(type="link",widget=target,mapping=mapping)],None,"CLICK",None)
         entry=None
         if filters is not None:
-            entry=fvs_tables.edit(g,dst,filters=filters,mapping=mapping)
+            entry=fvs_tables.edit(g,dst,filters=filters,mapping=mapping,filter_defaults=filter_defaults)
         return dict(action="linkage",widget=w["id"],target=dst["id"],event=e["id"],ec_entry=entry,
                     changed_pages=[p["id"]])
-    return _save(viewlet,output_viewlet,dry_run,expected_source_sha256,change)
+    return _save(viewlet,output_viewlet,dry_run,expected_source_sha256,change,linkage_defaults=filter_defaults)
 
 
 def fr_set_fvs_refresh(viewlet:str, enabled:bool, interval_seconds:int=6, widget:str|None=None,
@@ -263,9 +301,12 @@ def fr_set_fvs_pagination(viewlet:str, autoplay:bool, interval_seconds:int=10, l
 
 def fr_edit_fvs_table(viewlet:str, widget:str, dataset:str|None=None, columns:list[dict[str,Any]]|None=None,
                       pagination:bool|None=None,style:dict[str,Any]|None=None,page:str|None=None,
-                      output_viewlet:str|None=None,dry_run:bool=False,expected_source_sha256:str|None=None) -> dict:
-    """默认读取表格。两行等宽 .ec 可配置 dataset、columns（field/title/width/visible），支持分页按钮及字体样式。"""
-    if all(v is None for v in (dataset,columns,pagination,style)):
+                      output_viewlet:str|None=None,dry_run:bool=False,expected_source_sha256:str|None=None,
+                      page_rows:int|None=None,fit_mode:str|None=None) -> dict:
+    """默认读取表格。两行等宽 .ec 可配置 dataset、columns（field/title/width/visible）、pagination。
+    pagination 只控制工具栏。固定行数请传 page_rows，自动设置 A2 行后分页、重复首行和宽度铺满。fit_mode 可用 width、none、both、height。
+    style 支持 font_name、font_size、bold、color、align、row_height 像素、header（color/background/bold/font_size）和 formats（字段名映射 integer/decimal）。"""
+    if all(v is None for v in (dataset,columns,pagination,style,page_rows,fit_mode)):
         if output_viewlet is not None:
             raise ValueError("缺少写入字段")
         _,_,b,meta=io.read(viewlet)
@@ -273,10 +314,12 @@ def fr_edit_fvs_table(viewlet:str, widget:str, dataset:str|None=None, columns:li
     def change(b,g):
         p=graph.page(b,page)
         w=graph.widget(p,widget)
-        entry=fvs_tables.edit(g,w,dataset=dataset,columns=columns,pagination=pagination,style=style)
+        entry=fvs_tables.edit(g,w,dataset=dataset,columns=columns,pagination=pagination,style=style,
+                              page_rows=page_rows,fit_mode=fit_mode)
         if columns is not None:
             g.check_link_fields(w["id"])
-        return dict(action="table",widget=w["id"],ec_entry=entry,changed_pages=[p["id"]])
+        return dict(action="table",widget=w["id"],ec_entry=entry,changed_pages=[p["id"]],
+                    fit_changed=fit_mode is not None or page_rows is not None)
     return _save(viewlet,output_viewlet,dry_run,expected_source_sha256,change)
 
 

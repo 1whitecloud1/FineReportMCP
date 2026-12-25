@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -1089,7 +1089,7 @@
       "input_sha256_110": "660ffe5724ef2b040089741cf2b5d4de862f97daf507c7babd6c4120112a9190"
     },
     "fr_edit_fvs_table": {
-      "input_sha256": "fbabfb38b5b8657e2f394bc821f36a217d2d4b24322e2752c529759d4b0ae80c",
+      "input_sha256": "0278f359964bf081492e37bcafc6c6b96cbda26eada92cd39bf5ea2819f218e0",
       "stability": "stable",
       "legacy": false,
       "since_018": true,
@@ -1108,6 +1108,7 @@
         "source_sha256",
         "source_viewlet",
         "status",
+        "table",
         "validation",
         "warnings"
       ],
@@ -1254,6 +1255,23 @@
         "source_sha256",
         "status",
         "summary"
+      ]
+    },
+    "fr_find_examples": {
+      "input_sha256": "39eaba109d848d8b8dae4666a9db942d753eecfe9153acc268d972d5ad29f2a5",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "available",
+        "errors",
+        "examples",
+        "indexed",
+        "next_action",
+        "requirements",
+        "schema_version",
+        "scope",
+        "uncovered"
       ]
     },
     "fr_find_replace": {
@@ -1626,13 +1644,14 @@
       ]
     },
     "fr_inspect_fvs": {
-      "input_sha256": "8d58d35ff49fbb1d0516961ac837073397b8bda99e216991fcefb161aabd32e5",
+      "input_sha256": "0869146a5e1efe1b255407ffb6395ac8a43ac0314ad5e45fbee10c4c5d85d19a",
       "stability": "stable",
       "legacy": true,
       "since_018": true,
       "output_fields": [
         "canvas",
         "datasets",
+        "design",
         "file",
         "pages",
         "release_version",
@@ -1770,6 +1789,28 @@
         "source_viewlet",
         "status",
         "submit_executed"
+      ]
+    },
+    "fr_learn_example": {
+      "input_sha256": "cd324dfcd040dae026dadecee2774b93f42af02a1a0d136f58a467b8feecd344",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "anchors",
+        "copy_policy",
+        "dataset_dependencies",
+        "dependencies",
+        "design",
+        "features",
+        "guidance",
+        "parameters",
+        "schema_version",
+        "source_sha256",
+        "submit_structure",
+        "validation",
+        "viewlet",
+        "warnings"
       ]
     },
     "fr_list_chart_types": {
@@ -2368,6 +2409,27 @@
       ],
       "input_sha256_110": "9cf4952dfb49ddef8e7b4079e0df49ed19c6dd2c0bf63d3bae6be657ef4e962b"
     },
+    "fr_plan_transfer": {
+      "input_sha256": "c19d30a8f42a3ced8560d07980b3aa4b4cd00e5eadd002081e03649dd5832fc6",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "checks",
+        "code",
+        "executed",
+        "manual",
+        "mapping",
+        "next_action",
+        "ok",
+        "planned",
+        "references",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "steps"
+      ]
+    },
     "fr_prepare_mount": {
       "input_sha256": "fd058f6fa622d83fe6a46d3d911284ade3537f82e2d27fe8845fee3149762695",
       "stability": "experimental",
@@ -2665,6 +2727,26 @@
       ],
       "input_sha256_110": "ba0b1c942c0c34a7537e54e5185dc8e7a876fff0d214d1449f973a2de07b90c7"
     },
+    "fr_review_visual": {
+      "input_sha256": "8ee8680503491fe9392183ac64ab42e1395f7b5a66b04e80a25db660e67b2d25",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "metrics",
+        "pages",
+        "preview",
+        "review",
+        "risks",
+        "schema_version",
+        "scope",
+        "screenshot_path",
+        "source_sha256",
+        "static",
+        "verified",
+        "viewlet"
+      ]
+    },
     "fr_run_online_template": {
       "input_sha256": "0f41712fe89aebec09dfc77dbd1dce7b70e66194926e1993dfd1d7e98f070d14",
       "stability": "experimental",
@@ -2728,6 +2810,34 @@
         "static_max",
         "static_score",
         "status"
+      ]
+    },
+    "fr_score_transfer": {
+      "input_sha256": "c23637e3ca0d3fcb1f103c78f04dcf7aefe0f3124593890db5fbbfcf49d89210",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "cases",
+        "checked_cases",
+        "findings",
+        "independent",
+        "matched_cases",
+        "passed",
+        "profile_id",
+        "profile_sha256",
+        "runtime_max",
+        "runtime_score",
+        "schema_version",
+        "scope",
+        "source_sha256",
+        "static_checks",
+        "static_max",
+        "static_passed",
+        "static_score",
+        "status",
+        "total_cases",
+        "total_score"
       ]
     },
     "fr_score_writeback": {
@@ -3128,7 +3238,7 @@
       "input_sha256_110": "6b0949d772126118c89537f96f8642c0c6f50f6ddfbef90ca878724cfbf31f23"
     },
     "fr_set_fvs_linkage": {
-      "input_sha256": "a4ae99014195af50cbf53aab9a1a83c0b69c903179a2d664788b0aebb72bb457",
+      "input_sha256": "6610652fda0b5ba7bfe960e8fcdb9eadc22b22c84be37d94470d637bcc76f1fc",
       "stability": "stable",
       "legacy": false,
       "since_018": true,
@@ -3761,6 +3871,7 @@
       "since_018": false,
       "output_fields": [
         "description",
+        "design_guide",
         "error",
         "example",
         "field_checks",
@@ -4015,6 +4126,9 @@
         "fail_count",
         "field_checks",
         "issues",
+        "join_review_scope",
+        "joins",
+        "joins_truncated",
         "missing_reasons",
         "next_action",
         "passed",
@@ -4033,6 +4147,7 @@
       "legacy": true,
       "since_018": true,
       "output_fields": [
+        "design_review",
         "entries",
         "format",
         "frm_gate",
@@ -4062,6 +4177,7 @@
         "validation",
         "viewlet",
         "warnings",
+        "widget_issues",
         "widgets",
         "writeback",
         "xml_semantics"

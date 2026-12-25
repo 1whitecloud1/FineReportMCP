@@ -68,6 +68,13 @@ def audit(board,verbose=False):
     graph=Index(board)
     report=board.validate()
     report.update(structure_passed=True,index=graph.details(),sql_review=[],js_review=[],preview='not_verified')
+    # A valid ZIP and matching stores can still fail during Duchamp's CacheCenter.init.
+    from .fvs_design import review
+    report['design_review']=review(graph)
+    issues=[i for i in report['design_review']['findings'] if i['level']=='FAIL']
+    report['warnings'].extend(f"{i['widget']} {i['message']}" for i in report['design_review']['findings'] if i['level']=='WARN')
+    report['widget_issues']=issues
+    report['structure_passed']=not issues
     if 'precomputeAttributes.json' in board.names:
         report['warnings'].append('有 precomputeAttributes.json，请在设计器复核并重建预计算；未改写缓存。')
     def check(root,local):
@@ -101,9 +108,11 @@ def audit(board,verbose=False):
             report['js_review'].append(_script(value,'/'.join(str(x) for x in path)))
     report['sql_passed']=all(x['passed'] for x in report['sql_review'])
     report['js_passed']=all(x['passed'] for x in report['js_review'])
-    report['passed']=report['sql_passed'] and report['js_passed']
+    report['passed']=report['structure_passed'] and report['sql_passed'] and report['js_passed']
     report['status']='passed' if report['passed'] else 'blocked'
     report['next_action']='请用 html 预览并检查画面' if report['passed'] else 'SQL 或 JS 静态检查未通过，请检查原模板和变更。'
+    if issues:
+        report['next_action']=issues[0]['message']
     return report
 
 
@@ -154,8 +163,10 @@ def _guard_page(page,target,details):
             if action=='table':
                 fields.add('props')
                 for k in old.get('props',{}).keys()|new.get('props',{}).keys():
+                    if k=='fitState' and details.get('fit_changed') and new['props'].get(k) in (1,2,3,6):
+                        continue
                     if k!='toolbar' and (k not in old['props'] or k not in new['props'] or old['props'][k]!=new['props'][k]):
-                        _outside('表格工具只能修改分页工具栏')
+                        _outside('表格工具只能修改分页工具栏和指定的适配方式')
             if action=='layout':
                 fields.update(('hide','lock','states'))
         diff={k for k in old.keys()|new.keys() if old.get(k)!=new.get(k) or (k in old)!=(k in new)}
@@ -210,7 +221,7 @@ def encode_checked(board):
     return blob,audit(saved)
 
 
-def save(viewlet,output,dry,expected,change,*,create=None):
+def save(viewlet,output,dry,expected,change,*,create=None,linkage_defaults=None):
     meta={'source_viewlet':viewlet,'changed':[],'warnings':[]}
     def blocked(code,reason,**details):
         return {'ok':False,'status':'blocked','code':code,'error':str(reason),**meta,**details,
@@ -243,11 +254,19 @@ def save(viewlet,output,dry,expected,change,*,create=None):
             _outside('大屏编辑不能修改数据集或其他 XML 配置')
         meta['changed'].append(details)
         _guard(original,b,details)
+        if linkage_defaults:
+            if details.get('action')!='linkage' or not details.get('ec_entry'):
+                _outside('只有明细筛选联动可声明首屏参数')
+            from .interactions import _linkage_defaults
+            _linkage_defaults(b,linkage_defaults)
+            details['default_parameters']=sorted(linkage_defaults)
         data,report=encode_checked(b)
         meta.update(validation=report,warnings=report['warnings'],changed_entries=sorted(b.changed),
                     removed_entries=sorted(b.removed))
-        if not report['passed']:
-            return blocked('V001','结构回读成功，但静态门禁未通过，拒绝发布')
+        layout_only = bool(src and details.get('action') in {'rename','layout'}
+                           and not (set(b.changed)-{'editor.tpl','store.json'} or b.removed))
+        if not edit_policy(report, layout_only):
+            return blocked('V001',report['next_action'])
         if src and (resolve_viewlet_path(viewlet,cfg,must_exist=True)!=src or src.read_bytes()!=b.raw):
             return blocked('P002','操作期间源文件发生变化')
         if not dry:
@@ -263,3 +282,19 @@ def save(viewlet,output,dry,expected,change,*,create=None):
         return blocked('P001',exc)
     except (ValueError,TypeError,KeyError,IndexError,OverflowError,XML.XMLSyntaxError,BadZipFile) as exc:
         return blocked('V001',exc)
+
+
+def edit_policy(report, unchanged_layout):
+    """Only non-executable layout changes may carry existing S01/S02 findings forward."""
+    sql = {code for gate in report.get('sql_review', []) for code in gate['issues']}
+    js = {code for gate in report.get('js_review', []) for code in gate['issues']}
+    inherited = (unchanged_layout and report.get('structure_passed') and report.get('js_passed')
+                 and bool(sql) and sql <= {'S01', 'S02'})
+    report['edit_allowed'] = report['passed'] or bool(inherited)
+    report['production_passed'] = report['passed']
+    if inherited:
+        report['warnings'].append('仅允许另存布局。原查询仍有 '+', '.join(sorted(sql))+'，交付前需明确字段并设置有效过滤。')
+    if sql or js:
+        report['next_action'] = ('静态校验未通过 '+ '、'.join(sorted(sql|js))+
+            '。用 fr_validate_template 查看数据集或事件位置。原查询须明确列和过滤条件，脚本须核对外部依赖。')
+    return report['edit_allowed']

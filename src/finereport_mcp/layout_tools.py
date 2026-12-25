@@ -1,6 +1,7 @@
 """Read-only sheet checks. Sources are resolved only under the configured reportlets root."""
 from __future__ import annotations
 
+from .storage import is_formula
 import re
 import sqlite3
 import time
@@ -71,7 +72,7 @@ def _signature(cell,styles):
     binding=parse_binding(obj)
     diag=read_diagonal(obj)
     kind='empty' if obj is None else _attr(obj,'t','text')
-    if _attr(obj,'class')=='com.fr.base.Formula':
+    if is_formula(obj):
         kind='formula'
     def parent(axis):
         return _attr(exp,axis) or ('none' if _attr(exp,axis+'ParentDefault')=='false' else 'default')

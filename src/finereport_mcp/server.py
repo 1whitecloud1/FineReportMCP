@@ -57,7 +57,9 @@ mcp = FastMCP(
         "CPT 用 fr_build_cpt / fr_edit_cpt_grid，FVS 用 fr_build_fvs / fr_edit_fvs。"
         "列宽行高写单位如 90px、18pt，字号用 style.font_size_pt，换算用 fr_convert_units。"
         "斜线用 diagonal_header.labels。用 fr_check_pagination 传展开数，FRDemo 交叉表用 fr_check_crosstab 核对重复与汇总。"
-        "允许参考官方成品时用 fr_compare_layout 对照布局，闭卷任务遵守题面。"
+        "闭卷或禁止参考时不得查示例。其余新建任务先按工单调用 fr_find_examples，再用 fr_learn_example 检查候选的功能、实际依赖与风险。按覆盖缺口组合，不能复用脚本、提交器、连接或照抄字号。先在新模板准备目标数据集，再用 fr_plan_transfer 生成逐步调用，核对 manual 及输出路径。用 fr_compare_layout 对照布局，fr_review_visual 实测预览需 capture=true。独立陌生题用阅卷人登记的 fr_score_transfer，禁止把静态通过写成运行通过。"
+        "大屏先用 fr_tool_help 查询 fr_create_blank_fvs 的设计指引。允许参考时先用 fr_search_templates(ext='fvs') 选本机同类示例，"
+        "再用 fr_inspect_fvs(design=true) 看主次、字号、色彩和对齐。围绕业务问题排版，避免整排色条、等大卡片和冗余说明。"
         "大屏用 fr_manage_fvs_pages 与 fr_manage_fvs_resources 检查，空白模板用 fr_create_blank_fvs。"
         "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。"
         "同一 CPT 跨模块用 fr_apply_changeset 预检，确认源和计划两项哈希后仅另存一次。"
@@ -609,19 +611,19 @@ def fr_preview_screenshot(
 @register
 def fr_search_templates(query: str = '', ext: str = 'all', limit: int = 15,
                         offset: int = 0, refresh: bool = False) -> dict[str, Any]:
-    """全库增量搜索。空格分隔多个关键词，匹配文件名、目录、数据集、工作表、字段和组件。ext 可设 cpt/fvs/frm。"""
+    """全库增量搜索。空格分隔多个关键词，匹配文件名、目录、数据集、工作表、字段、组件及公式、父子格、填报等原生功能。自然语言选例用 fr_find_examples。ext 可设 cpt/fvs/frm。"""
     return search(query, ext, limit, offset, refresh)
 
 
 @register
 def fr_inspect_fvs(viewlet: str, page: str | None = None, widget: str | None = None,
-                   offset: int = 0, limit: int = 60) -> dict[str, Any]:
-    """读取 FVS 页面、数据集、组件坐标、文本片段与图表绑定。page、widget 按唯一名称或 ID 选择。"""
+                   offset: int = 0, limit: int = 60, design: bool = False) -> dict[str, Any]:
+    """读取 FVS 页面、数据集、组件坐标、文本和绑定。design=true 归纳参考大屏的版式、字号、用色、对齐及主图。page、widget 按唯一名称或 ID 选择。"""
     cfg = Settings.load()
     src = resolve_viewlet_path(viewlet, cfg, must_exist=True)
     if src.suffix.lower() != '.fvs':
         raise ValueError('请选择 .fvs 大屏')
-    return dict(inspect_fvs(src, page=page, widget=widget, offset=offset, limit=limit),
+    return dict(inspect_fvs(src, page=page, widget=widget, offset=offset, limit=limit,design=design),
                 viewlet=to_viewlet_relpath(src, cfg))
 
 
@@ -688,7 +690,12 @@ from .datasource_audit import fr_audit_datasource_sql
 from .writeback_sim import fr_simulate_writeback
 from .cpt_versions import fr_version_cpt
 
-for tool in (fr_validate_writeback_mapping,
+from .examples import fr_find_examples, fr_learn_example
+from .transfer import fr_plan_transfer
+from .transfer_review import fr_score_transfer, fr_review_visual
+
+for tool in (fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
+             fr_validate_writeback_mapping,
              fr_configure_form_behavior,
              fr_inspect_form_behavior,
              fr_audit_datasource_sql,

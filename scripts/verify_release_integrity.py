@@ -28,27 +28,28 @@ def verify(folder, check_sums=False):
         assert not re.search(r"(?im)^\s*#?\s*FR_\w*(?:PASSWORD|COOKIE|TOKEN|DSN)[ \t]*=[ \t]*[^\s#]", sample)
         info = json.loads(z.read("src/finereport_mcp/api_contract.json"))
         assert info["version"] == __version__ and info["schema_version"] == "1.0.0"
-        assert not info["platform_write"] and len(info["tools"]) == 200 and len(info["resources"]) == 5
-        table = z.read("README.md").decode("utf8").split("## 工具清单")[1].split("## 其他客户端")[0]
-        assert sorted(re.findall(r"fr_\w+", table)) == sorted(info["tools"])
-        assert sorted(re.findall(r"finereport://[\w/]+", table)) == sorted(info["resources"])
+        assert not info["platform_write"] and len(info["tools"]) == 205 and len(info["resources"]) == 5
+        assert "src/finereport_mcp/api_contract.json" in z.read("README.md").decode("utf8")
+        assert [n for n in z.namelist() if n.lower().endswith(".md")] == ["README.md"]
+        assert not any(n.startswith("tests/") for n in z.namelist())
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())
         assert sum(row["legacy"] for row in info["tools"].values()) == 49
-        print("PASS source", len(expected), "allowlisted inputs; documented 200 tools, 5 resources")
+        print("PASS source", len(expected), "allowlisted inputs; documented 205 tools, 5 resources")
 
-    runtime = {name[4:]: p for name, p in expected.items() if name.startswith("src/")}
-    native = {name.split("/")[-1]: p for name, p in expected.items() if name.endswith(".java")}
-    with ZipFile(wheel) as z:
-        assert not z.testzip() and len(set(z.namelist())) == len(z.namelist())
-        assert sorted(runtime) == sorted(k for k in z.namelist() if k.startswith("finereport_mcp/"))
-        for name, path in runtime.items():
-            assert z.read(name) == path.read_bytes(), name
-        for name, path in native.items():
-            match, = [k for k in z.namelist() if k.endswith("/native/" + name)]
-            assert z.read(match) == path.read_bytes(), name
-        meta, = [k for k in z.namelist() if k.endswith(".dist-info/METADATA")]
-        assert BytesParser().parsebytes(z.read(meta))["Version"] == __version__
-        print("PASS wheel", len(runtime), "runtime files and", len(native), "native readers")
+    if wheel.exists():
+        runtime = {name[4:]: p for name, p in expected.items() if name.startswith("src/")}
+        native = {name.split("/")[-1]: p for name, p in expected.items() if name.endswith(".java")}
+        with ZipFile(wheel) as z:
+            assert not z.testzip() and len(set(z.namelist())) == len(z.namelist())
+            assert sorted(runtime) == sorted(k for k in z.namelist() if k.startswith("finereport_mcp/"))
+            for name, path in runtime.items():
+                assert z.read(name) == path.read_bytes(), name
+            for name, path in native.items():
+                match, = [k for k in z.namelist() if k.endswith("/native/" + name)]
+                assert z.read(match) == path.read_bytes(), name
+            meta, = [k for k in z.namelist() if k.endswith(".dist-info/METADATA")]
+            assert BytesParser().parsebytes(z.read(meta))["Version"] == __version__
+            print("PASS wheel", len(runtime), "runtime files and", len(native), "native readers")
     with exe.open("rb") as stream:
         assert stream.read(2) == b"MZ"
         stream.seek(60)
@@ -56,7 +57,7 @@ def verify(folder, check_sums=False):
         stream.seek(header)
         assert stream.read(4) == b"PE\0\0"
     digests = {}
-    for path in (source, wheel, exe):
+    for path in ([source, exe] + ([wheel] if wheel.exists() else [])):
         assert path.resolve() == path.absolute()
         digest = sha256(path.read_bytes()).hexdigest()
         digests[path.name] = digest

@@ -88,11 +88,17 @@ def main(argv=None):
     pin = subs.add_parser("pin-acceptance", help="阅卷人登记只读验收方案，变更请用新编号")
     pin.add_argument("profile_id")
     pin.add_argument("file", type=Path)
+    transfer = subs.add_parser("pin-transfer", help="阅卷人登记独立的 CPT/FVS 泛化验收题")
+    transfer.add_argument("profile_id")
+    transfer.add_argument("file", type=Path)
     opt = parser.parse_args(["version"] if args == ["--version"] else args)
     root = deploy.home()
     try:
         if opt.action == "version":
             data = deploy.build_info()
+        elif opt.action == "pin-transfer":
+            from .transfer_review import pin_transfer
+            data = pin_transfer(opt.profile_id, opt.file)
         elif opt.action == "pin-acceptance":
             from .form_acceptance import pin_profile
             data = pin_profile(opt.profile_id, opt.file)

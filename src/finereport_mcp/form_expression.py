@@ -1,6 +1,7 @@
 """Bounded, non-executable subset of native validation and disabled conditions."""
 from __future__ import annotations
 
+from .storage import formula_node
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import operator
@@ -207,7 +208,7 @@ def helper_source(cells,coord):
     if node is None or node.find('Widget') is not None or node.find('Expand[@dir="0"]') is not None:
         return None
     s=node.findtext("O/Attributes","").strip().upper().removeprefix('=')
-    if REF.fullmatch(s) and node.find('O[@class="com.fr.base.Formula"]') is not None:
+    if REF.fullmatch(s) and formula_node(node) is not None:
         parent=node.find('Expand')
         if parent is not None and parent.get('left'):
             return None

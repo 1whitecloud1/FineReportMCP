@@ -1,6 +1,7 @@
 """CPT properties, presentation, sort definitions and interaction inspection."""
 from __future__ import annotations
 
+from .storage import is_formula
 import re
 from typing import Any
 from lxml import etree as XML
@@ -308,7 +309,7 @@ def fr_inspect_cell_properties(viewlet: str, coord: str, sheet: str | None = Non
             content['group'] = attrs(value,'RG')
             content['aggregation'] = data_column['aggregation']
             content['mode'] = data_column['mode']
-        elif value.get('class') == 'com.fr.base.Formula':
+        elif is_formula(value):
             content['formula'] = text(value,'Attributes')
         elif value.get('t') == 'BiasTextPainter':
             content['diagonal_header'] = read_diagonal(value)
@@ -369,6 +370,6 @@ def fr_inspect_cell_interactions(viewlet: str, coord: str, sheet: str | None = N
     return dict(viewlet=doc.rel, sheet=doc.sheet, block=block, coord=coord, references=sorted(deps - {coord}),
                 referenced_by=owners[:200], referenced_by_count=len(owners), unlisted_cells=sorted(deps - known),
                 datasets=sorted(names), missing_local_datasets=sorted(names - doc.datasets), hyperlinks=links,
-                properties=_properties(c), formula=text(c, 'O/Attributes') if attrs(c, 'O').get('class') == 'com.fr.base.Formula' else None,
+                properties=_properties(c), formula=text(c, 'O/Attributes') if is_formula(c.find('O')) else None,
                 display=_display(c), widget=describe_widget(c), conditions=describe_rules(c, False), sort=_sort(c),
                 scope='仅同一网格静态引用。范围只提取端点，空白格不一定缺失。跨表、动态脚本和插件联动需实机复核。')

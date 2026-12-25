@@ -176,7 +176,16 @@ class Index:
                     fields.add(col["field"])
         return fields
 
-    def check_link_fields(self,owner=None):
+    def chart_roles(self,owner):
+        """Native VanChart click payload keys, mapped back to the bound field names."""
+        refs=self.chart_refs.get(owner,[])
+        w=self.widgets.get(owner,{})
+        if len(refs)!=1 or w.get('type') not in ('d-chart-BAR','d-chart-COLUMN','d-chart-LINE','d-chart-PIE','d-chart-AREA','d-chart-RADAR'):
+            return {}
+        ref=refs[0]
+        return {k.upper():ref[k] for k in ('category','series') if ref.get(k) not in (None,'','无')}
+
+    def check_link_fields(self,owner=None,previous=None):
         """Revalidate field-based widget links after a projection change, including older edit APIs."""
         widgets=self.widgets.values() if owner is None else (self.widgets[owner],)
         for w in widgets:
@@ -189,7 +198,10 @@ class Index:
             mapped={p["value"] for a in items if isinstance(a,dict) and a.get("type")=="widgetLink"
                     for p in (a.get("body",a).get("parameters") or [])
                     if isinstance(p,dict) and p.get("type")=="field" and isinstance(p.get("value"),str)}
-            if mapped and not mapped<=self.source_fields(w):
+            roles=self.chart_roles(w['id'])
+            if previous and any(previous.chart_roles(w['id']).get(k)!=roles.get(k) for k in mapped):
+                fail('重绑会改变既有联动分类或系列，请先核对联动',owner=w['id'])
+            if mapped and not {roles.get(k,k) for k in mapped}<=self.source_fields(w):
                 fail('联动需要的源字段已失效或无法证明',owner=w["id"])
 
     def _walk(self,obj,owner):
@@ -305,6 +317,8 @@ def rewrite(value,mapping,path=()):
         return {mapping.get(k,k):rewrite(v,mapping,path+(k,)) for k,v in value.items()}
     if isinstance(value,str):
         field=_semantic(path)
+        if path[-2:]==('props','values'):  # 0.0.2 title, possibly literal UUID text
+            return value
         if field in ('name','text','label','title','insert') or field=='value' and 'asset' not in path and not any(k in EVENT_KEYS for k in path):
             return value
         if value in mapping and (field in ID_KEYS|WIDGET_KEYS|PAGE_KEYS or 'asset' in path or

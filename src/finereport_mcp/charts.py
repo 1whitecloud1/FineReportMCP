@@ -72,3 +72,39 @@ def bind(root, spec, datasets):
         col.set('customName', name)
     for col in cols[len(values):]:
         d.remove(col)
+
+
+def inspect_bindings(root):
+    """Only the original definitions are writable. Never change their indexes."""
+    from .chart_model import KNOWN, source_model
+    result = bindings(root)
+    for d in root.iter():
+        if d.tag not in KNOWN or d.tag in ('MoreNameCDDefinition', 'OneValueCDDefinition'):
+            continue
+        item = source_model(d)
+        if item['source'] == 'unknown':
+            continue
+        if d.tag == 'MeterReportDefinition':
+            item['target'] = (d.findtext('meterDefinitionTarget/O/Attributes') or '').strip()
+        if d.tag == 'BubbleTableDefinition':
+            item['values'] = [v for v in item['values'] if v != '无']
+        item.update(index=len(result), read_only=True)
+        result.append(item)
+    for fields in root.iter('AbstractColumnFieldCollection'):
+        if fields.get('class', '').endswith('.KPIColumnFieldCollection'):
+            continue
+        provider = fields.getparent()
+        dataset = (provider.findtext('TableData/Name') or '').strip()
+        roles = {}
+        for node in fields.iter('ColumnField'):
+            attr = node.find('attr')
+            if attr is not None and attr.get('fieldName'):
+                roles.setdefault(node.getparent().tag, []).append(attr.get('fieldName'))
+        if not roles or not dataset:
+            continue
+        dim = next((k for k in ('display', 'nodeName', 'name', 'category', 'area') if k in roles), None)
+        values = [f for k, items in roles.items() if k != dim for f in items]
+        result.append(dict(index=len(result), source='dataset', definition='chartx',
+                           dataset=dataset, roles=roles, category=roles[dim][0] if dim else None,
+                           series=None, values=values, read_only=True))
+    return result

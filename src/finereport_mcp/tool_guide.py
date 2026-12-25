@@ -19,6 +19,8 @@ from .validators.sql_validator import simple_sql_issue
 SQL_GUIDANCE = (
     "帆软原生功能优先。写 SQL 前先判断能否用分组、横纵扩展、父子格、数据字典、条件属性和公式完成。"
     "SQL 主要负责取数、关联、过滤及必要的业务计算。先用 fr_validate_sql_simplicity 检查拟写的查询。"
+    "逐项看 joins。仅显示名称先验证键唯一、空值与缺失匹配，CPT 优先数据字典。主从展示优先分数据集、父子格、扩展和数据列过滤。"
+    "FVS 优先复用同粒度数据集和原生联动。保留影响权限、过滤、分组或跨表计算的 JOIN，说明用途。避免逐行查库、重复汇总。"
     "确需保留 CASE WHEN 或 CASE 值 WHEN 时，每个 CASE 后紧跟具体业务理由，例如 "
     "CASE /* 保留理由：统一跨报表地区分组键，避免空地区拆成多组 */ WHEN ... END。"
     "交付时向用户逐项说明保留理由和改用原生功能的影响，不能用注释豁免写死交叉表列。"
@@ -551,6 +553,16 @@ def _trial(name, arguments, result):
     return "模板试跑被阻止，请用 dry_run=true 查看检查结果"
 
 
+EXAMPLES.update({
+    'fr_find_examples':dict(requirement='车间设备时长，条形图联动明细表',ext='fvs'),
+    'fr_learn_example':dict(viewlet='demo/analytics/产品营收分析.fvs'),
+    'fr_plan_transfer':dict(viewlet='work/设备.fvs',requirement='条形图联动明细表',dataset='ds_device',
+                            dimensions=['车间'],measures=['检修分钟'],parameters={'area':'车间'}),
+    'fr_review_visual':dict(viewlet='work/设备.fvs',capture=False),
+    'fr_score_transfer':dict(viewlet='work/设备.fvs',profile_id='review_01',runtime=False),
+})
+
+
 def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
     """查真实工具名、说明、参数 Schema 和常用示例。tool 传 fr_ 名称或关键词。可选 arguments 预检参数、输出冲突及可解析 SQL，可读取本地字段元数据。支持试跑的 CPT 操作会在内存验证。不会执行用户查询或写文件。"""
     name = tool.strip().removeprefix("mcp__finereport__")
@@ -569,6 +581,9 @@ def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
                   scope="检查声明、参数、目标冲突、SQL 简洁性、CASE 理由和可解析字段。未执行查询或写入。完整模板检查请在支持的工具传 dry_run=true")
     if name in EXAMPLES:
         result["example"] = EXAMPLES[name]
+    if name in ('fr_create_blank_fvs','fr_build_fvs','fr_add_fvs_widget','fr_inspect_fvs','fr_set_fvs_style'):
+        from .fvs_design import guide
+        result['design_guide']=guide()
     if arguments is not None:
         checks = {}
         reason = diagnose(name, arguments, preflight=True, checks=checks)

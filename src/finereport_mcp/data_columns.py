@@ -421,6 +421,29 @@ def _select_columns(sql: str) -> tuple[str, ...] | None:
     return tuple(fields)
 
 
+def _fvs_projection(sql):
+    """Recognise named outer select columns only. Never infer a star or execute a query."""
+    if len(sql)>32000 or re.search(r'(--|/\*|\*/|;|\$\{)',sql):
+        return None
+    from sqlglot import exp, parse
+    from sqlglot.errors import SqlglotError
+    try:
+        trees=parse(sql)
+        if len(trees)!=1 or not isinstance(trees[0],exp.Select):
+            return None
+        tree=trees[0]
+        if any(isinstance(n,(exp.DML,exp.DDL,exp.Into,exp.SetOperation,exp.Unnest,exp.Lateral)) for n in tree.walk()):
+            return None
+        if not tree.find(exp.Table) or not tree.selects:
+            return None
+        if any(not isinstance(item,(exp.Column,exp.Alias)) or item.is_star
+               or not re.fullmatch(r'[^\W\d]\w*',item.alias_or_name) for item in tree.selects):
+            return None
+        return tuple(item.alias_or_name for item in tree.selects)
+    except (SqlglotError,ValueError,TypeError,RecursionError,IndexError,KeyError):
+        return None
+
+
 def _schema(root: Any, ds: str) -> tuple[str, ...] | None:
     tables = [t for t in root.findall("TableDataMap/TableData") if t.get("name") == ds]
     if len(tables) != 1:
@@ -436,6 +459,8 @@ def _schema(root: Any, ds: str) -> tuple[str, ...] | None:
     else:
         query = table.find("Query")
         names = _select_columns(query.text or "") if not len(query) else None
+        if not names and not len(query) and root.tag=='Duchamp':
+            names = _fvs_projection(query.text or "")
     if not names or not all(names) or len({name.casefold() for name in names}) != len(names):
         return None
     return names

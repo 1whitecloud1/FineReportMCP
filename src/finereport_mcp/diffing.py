@@ -6,6 +6,7 @@ exempt from comparison, and opaque data is included rather than ignored.
 """
 from __future__ import annotations
 
+from .storage import is_formula, formula_node
 from collections import defaultdict
 from copy import deepcopy
 from hashlib import sha256
@@ -151,7 +152,7 @@ def _content(o):
         return {"value_kind": "empty"}
     if parse_binding(o) is not None:
         return {"value_kind": "ds_col", **_column_fields(o)}
-    if o.get("class") == "com.fr.base.Formula":
+    if is_formula(o):
         clone = deepcopy(o)
         if clone.find("Attributes") is not None:
             clone.find("Attributes").text = None
@@ -451,7 +452,7 @@ def _request_paths(source, operations, sheet):
                     old = before.pop(k)
                     if c < at < c + int(old.get("cs", "1")):
                         old.set("cs", str(int(old.get("cs")) + 1))
-                    formula = old.find("O[@class='com.fr.base.Formula']/Attributes")
+                    formula = formula_node(old, attributes=True)
                     if formula is not None and formula.text:
                         formula.text = grid._shift_formula_cols(formula.text, at)
                     exp = old.find("Expand")

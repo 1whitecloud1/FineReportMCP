@@ -1,6 +1,7 @@
 """Offline execution of a deliberately bounded subset of FineReport form behaviour."""
 from __future__ import annotations
 
+from .storage import formula_node
 from decimal import Decimal, localcontext
 from typing import Any
 import re
@@ -143,7 +144,7 @@ def _case(report,case,datasets,budget):
     if case['expect'] not in ('allow','reject') or ('failed_rule' in case and case['expect']!='reject'):
         raise ValueError('expect 使用 allow/reject，拒绝时可指定 failed_rule')
     cells=cell_index(report)
-    formulas={k:text(c,'O/Attributes') for k,c in cells.items() if c is not None and c.find('O[@class="com.fr.base.Formula"]') is not None}
+    formulas={k:text(c,'O/Attributes') for k,c in cells.items() if c is not None and formula_node(c) is not None}
     detail_rows={c.get('r') for c in cells.values() if c is not None and c.find('Expand[@dir="0"]') is not None}
     if len(detail_rows)>1:
         raise ValueError('多处纵向扩展，明细范围不唯一')

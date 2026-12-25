@@ -43,6 +43,21 @@ def _value(props):
     return props.get('values') if props.get('values') is not None else props.get('value')
 
 
+def _static_title(widget, text):
+    """Duchamp 4.15 reads props.values before the first render, even for plain labels."""
+    props = widget['props']
+    widget['version'] = '0.0.2'
+    props.pop('value', None)
+    props['values'] = text
+    props.setdefault('fontFamily', 'Microsoft YaHei')
+    props.setdefault('textShadow', {'enabled': False, 'boxShadow': []})
+    props.setdefault('textRank', 'horizontal-tb')
+    props.setdefault('letterSpacing', 0)
+    props.setdefault('wordSpacing', 0)
+    props.setdefault('marquee', {'direction': 'left', 'speed': 50, 'stay': {'type': 'second', 'value': 1}})
+    props.setdefault('fontLineHeight', 'normal')
+
+
 def _set_text(props, op):
     key = 'values' if props.get('values') is not None else 'value'
     val = props.get(key)
@@ -268,7 +283,13 @@ class Board:
         if 'text' in op:
             if w['type'] not in ('d-text-title', 'd-text'):
                 raise ValueError('请选择标题或富文本组件')
+            # Repair old unversioned MCP titles only when the caller explicitly edits text.
+            migrate = (w['type'] == 'd-text-title' and not w.get('version')
+                       and w.get('$modelType') == 'duchamp/Widget' and 'values' not in props
+                       and isinstance(props.get('value'), str) and not props['value'].lstrip().startswith('='))
             _set_text(props, op)
+            if migrate:
+                _static_title(w, props['value'])
         for name, pos in [('x', 4), ('y', 5)]:
             if name in op:
                 states['matrix'][pos] = _number(op[name])
@@ -315,7 +336,7 @@ class Board:
         return buf.getvalue()
 
 
-def inspect_fvs(path, *, page=None, widget=None, offset=0, limit=60):
+def inspect_fvs(path, *, page=None, widget=None, offset=0, limit=60, design=False):
     board = Board(path)
     result = {'file': path.name, 'template_kind': 'fvs', 'root_tag': board.root.tag,
               'release_version': board.root.get('releaseVersion'),
@@ -328,6 +349,9 @@ def inspect_fvs(path, *, page=None, widget=None, offset=0, limit=60):
                            for d in board.datasets],
               'resources': dict(Counter(PurePosixPath(n).suffix for n in board.names)), 'widgets': []}
     pages = [_select(board.pages, page, '页面')] if page is not None else board.pages
+    if design:
+        from .fvs_design import layout
+        result['design']=layout(board,pages)
     widgets = [(p, w) for p in pages for w in p['widgets']]
     if widget is not None:
         selected = _select([w for _, w in widgets], widget, '组件')
@@ -339,6 +363,12 @@ def inspect_fvs(path, *, page=None, widget=None, offset=0, limit=60):
         matrix = state.get('matrix', [1, 0, 0, 1, 0, 0])
         item = {k: w.get(k) for k in ('id', 'name', 'type', 'parent', 'hide')}
         item.update(page=p['id'], x=matrix[4], y=matrix[5], width=state.get('width'), height=state.get('height'))
+        if design:
+            style=props.get('style') or {}
+            bg=w.get('border') or {}
+            item['design']=dict(font=props.get('fontFamily'),color=props.get('color'),align=props.get('textAlign'),
+                                background=bg.get('value') if isinstance(bg,dict) and bg.get('type')=='color' else None,
+                                **{k:style[k] for k in ('fontSize','fontWeight') if isinstance(style,dict) and k in style})
         if w['type'] in ('d-text', 'd-text-title'):
             value = _value(props)
             if isinstance(value, list):
@@ -349,7 +379,10 @@ def inspect_fvs(path, *, page=None, widget=None, offset=0, limit=60):
                 item['dynamic'] = True
         if w.get('widgetType') == 'chart':
             key, chart = board.chart(w)
-            item.update(resource=key, bindings=charts.bindings(chart) if chart is not None else [])
+            links = charts.inspect_bindings(chart) if chart is not None else []
+            item.update(resource=key, bindings=links,
+                        binding_status='unresolved' if not links else
+                        'read_only' if any(v.get('read_only') or v.get('kind')=='kpi' for v in links) else 'recognized')
         result['widgets'].append(item)
     return result
 
@@ -362,9 +395,14 @@ def edit_fvs(src, dst, operations, *, new_template=False):
     if not operations and not new_template:
         raise ValueError('至少需要一个操作')
     from .fvs_graph import Index
-    from .fvs_io import audit
+    from .fvs_io import audit, edit_policy
+    from .input_checks import InputIssue
+    from .cpt_changes import Conflict
     board = Board(src)
-    Index(board)
+    try:
+        original_index = Index(board)
+    except Conflict as exc:
+        raise InputIssue(exc.code + '，请用 fr_inspect_fvs_events 查看事件目标和组件引用，先修复原模板') from None
     board.validate()
     if new_template:
         template_id = str(uuid.uuid4())
@@ -380,10 +418,12 @@ def edit_fvs(src, dst, operations, *, new_template=False):
     data = board.encode()
     saved = Board(data)
     check = audit(saved)
-    if not check['passed']:
-        raise ValueError('SQL 或 JS 静态门禁未通过，拒绝发布')
+    layout_only = bool(operations) and not new_template and all(
+        op['op'] in {'set_page','set_canvas','set_widget'} for op in operations)
+    if not edit_policy(check, layout_only):
+        raise InputIssue(check['next_action'])
     if any(op.get('op') in ('bind_chart','set_dataset') for op in operations):
-        Index(saved).check_link_fields()
+        Index(saved).check_link_fields(previous=original_index)
     if src.read_bytes()!=board.raw:
         raise ValueError('另存前源文件已变化')
     if saved.store != board.store:
