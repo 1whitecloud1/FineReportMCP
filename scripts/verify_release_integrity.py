@@ -28,13 +28,13 @@ def verify(folder, check_sums=False):
         assert not re.search(r"(?im)^\s*#?\s*FR_\w*(?:PASSWORD|COOKIE|TOKEN|DSN)[ \t]*=[ \t]*[^\s#]", sample)
         info = json.loads(z.read("src/finereport_mcp/api_contract.json"))
         assert info["version"] == __version__ and info["schema_version"] == "1.0.0"
-        assert not info["platform_write"] and len(info["tools"]) == 205 and len(info["resources"]) == 5
+        assert not info["platform_write"] and len(info["tools"]) == 207 and len(info["resources"]) == 5
         assert "src/finereport_mcp/api_contract.json" in z.read("README.md").decode("utf8")
         assert [n for n in z.namelist() if n.lower().endswith(".md")] == ["README.md"]
         assert not any(n.startswith("tests/") for n in z.namelist())
         assert all("schema_version" in row["output_fields"] for row in info["tools"].values())
         assert sum(row["legacy"] for row in info["tools"].values()) == 49
-        print("PASS source", len(expected), "allowlisted inputs; documented 205 tools, 5 resources")
+        print("PASS source", len(expected), "allowlisted inputs; documented 207 tools, 5 resources")
 
     if wheel.exists():
         runtime = {name[4:]: p for name, p in expected.items() if name.startswith("src/")}

@@ -203,6 +203,8 @@ def chart(board,spec):
     validate_sources(definition[0],board.root,None,None)
     # One pie with multiple slices uses the dimension as the SERIES. A category
     # with a single fixed summary column creates one full circle per row.
+    if typ in ('pie','doughnut') and data.get('series') and data['series']==data.get('category'):
+        raise ValueError('分类和系列相同会生成多个满环。单环占比请保留 category，省略 series')
     if typ in ('pie','doughnut') and 'series' not in data and len(data['values'])==1:
         series=data['category']
         if '无' in (_schema(board.root,data['dataset']) or ()):
@@ -242,6 +244,14 @@ def kpi(board,content):
     fn=data.get('aggregation','none')
     if not isinstance(fn,str) or fn not in FUNCTIONS:
         raise ValueError('指标卡汇总仅支持 none/sum/count/average/min/max')
+    from . import datasets
+    from .fvs_business import LIMIT, numeric
+    for td in board.datasets:
+        if td.get('name')==source and datasets.kind(td)=='embedded' and fn!='count':
+            names,rows,_=datasets._data(board.root,td,limit=LIMIT+1)
+            pos=names.index(value)
+            if not rows or any(pos>=len(row) or numeric(row[pos]) is None for row in rows):
+                raise ValueError('KPI 度量 '+value+' 需有限数值。百分数用数值加单位，状态文字请用显示字段或表格')
     title=plain(content.get('title',''),True)
     root=X.Element('CC',xmlVersion='20211223',releaseVersion='11.5.0')
     X.SubElement(root,'LayoutAttr',selectedIndex='0')

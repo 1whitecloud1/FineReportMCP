@@ -462,6 +462,7 @@ def preview_screenshot(
     settings: Settings | None = None,
     writeback: bool = False,
     visual_checks: list[str] | None = None,
+    fvs_playback=None,
 ) -> dict[str, Any]:
     """可选增强：用 Playwright 无头截图预览页并收集前端控制台报错。"""
     cfg = settings or Settings.load()
@@ -525,6 +526,8 @@ def preview_screenshot(
                         if len(console_errors) < 20 else None)
             page.on("requestfailed", lambda r: failed_requests.append("request_failed")
                     if len(failed_requests) < 20 else None)
+            if fvs_playback is not None:
+                fvs_playback.setup(page)
             response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
             page.wait_for_timeout(wait_ms)
             if _is_login_redirect(page.url, page.content()) or (response and response.status in (401, 403)):
@@ -539,6 +542,8 @@ def preview_screenshot(
             if console_errors or failed_requests:
                 return dict(ok=False, supported=True, viewlet=rel, preview="not_verified",
                             console_errors=console_errors, failed_requests=failed_requests)
+            if fvs_playback is not None:
+                fvs_playback.ready(page)
             size = page.evaluate("() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]")
             if not (len(size) == 2 and all(type(v) is int and v > 0 for v in size)
                     and max(width, size[0]) * max(height, size[1]) <= 16_000_000):
@@ -548,6 +553,13 @@ def preview_screenshot(
                 from .transfer_review import observe
                 metrics = observe(page, visual_checks)
             png = page.screenshot(type="png", full_page=True)
+            if fvs_playback is not None:
+                def save_step(payload):
+                    dest = _publish_capture(payload,cfg,target,rel,source_hash)
+                    if dest is None:
+                        raise ValueError('P002 模板在交互期间发生变化')
+                    return dict(screenshot_path=str(dest),screenshot_sha256=sha256(payload).hexdigest())
+                fvs_playback.play(page,save_step)
         finally:
             browser.close()
 

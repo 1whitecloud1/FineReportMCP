@@ -15,7 +15,7 @@ from .preview_client import preview_check, preview_screenshot
 
 
 def observe(page, expected):
-    # Avoid exporting business values, URLs or HTML. Canvas text needs manual review.
+    # Canvas detail checks are handled separately by the native FVS playback.
     return page.evaluate("""checks => {
         let tiny=0, clipped=0, texts=0, plots=0, minimum=null;
         let matched=checks.map(()=>false);
@@ -27,6 +27,7 @@ def observe(page, expected):
                 rect.left>=innerWidth||rect.top>=innerHeight)continue;
             const style=getComputedStyle(node);
             if(style.visibility==='hidden'||style.display==='none'||Number(style.opacity)===0)continue;
+            if(node.checkVisibility&&!node.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
             if(node.matches('canvas,svg,img,table')&&rect.width>=80&&rect.height>=50)plots++;
             const value=Array.from(node.childNodes).filter(t=>t.nodeType===3).map(t=>t.textContent.trim()).join('');
             if(!value)continue;
@@ -43,9 +44,10 @@ def observe(page, expected):
     }""",expected)
 
 
-def _visual(viewlet,params,width,height,expected,digest):
+def _visual(viewlet,params,width,height,expected,digest,actor=None):
     try:
-        shot=preview_screenshot(viewlet,params=params,width=width,height=height,wait_ms=4800,visual_checks=expected)
+        shot=preview_screenshot(viewlet,params=params,width=width,height=height,wait_ms=1000 if actor else 4800,visual_checks=expected,
+                                **({'fvs_playback':actor} if actor else {}))
         if not shot.get('ok') or not shot.get('visual_metrics'):
             reason='需要登录' if shot.get('requires_login') else '服务离线或缺少浏览器' if not shot.get('supported') else '未取得可信预览'
             return dict(verified=False,reason=reason,preview='not_verified',
@@ -80,11 +82,17 @@ def fr_review_visual(viewlet: str, capture: bool=False, width: int=1920, height:
                 verified=False,scope='自动检查可见文字与画面，画布内部文本、业务结果、翻页与交互仍需核对。')
     if board:
         from .fvs_design import layout
+        report['business_review']=audit.get('business_review',{})
         report['pages']=layout(board,board.pages)['pages']
         report['review']=audit.get('design_review',{})
     else:
         report['review']=audit.get('pagination',{})
-    if capture and audit.get('passed'):
+    if capture and board:
+        from .fvs_runtime import run
+        from .fvs_business import Analysis
+        report.update(run(rel,Analysis(board),digest,click=False,params=params,width=width,height=height))
+        report['scope']='核对本次首屏、KPI 及图表渲染。交互另用 fr_test_fvs_interactions。'
+    elif capture and audit.get('passed'):
         report.update(_visual(rel,params,width,height,[],digest))
     elif capture:
         report['reason']='先处理静态阻断，再执行真实预览。'
@@ -118,15 +126,20 @@ def _validate(plan):
         if not fvs and set(item)&{'widget','role'}:
             raise ValueError('CPT 需按 sheet、block 和 coord 配置')
     for case in plan['cases']:
-        if (not isinstance(case,dict) or set(case)-{'params','rows','visible'} or not isinstance(case.get('params',{}),dict)
+        if (not isinstance(case,dict) or set(case)-{'params','rows','visible','datasets'} or not isinstance(case.get('params',{}),dict)
                 or not isinstance(case.get('visible'),list) or not case['visible']
                 or not all(isinstance(v,str) and v.strip() for v in case['visible'])):
             raise ValueError('每个用例必须声明 visible 预期可见文字和可选 params')
         if not fvs and (not isinstance(case.get('rows'),list) or not case['rows'] or
                         not all(isinstance(row,list) and row and all(isinstance(x,str) for x in row) for row in case['rows'])):
             raise ValueError('CPT 必须登记独立预期 CSV 完整文本行 rows')
+        if 'datasets' in case:
+            if not fvs:
+                raise ValueError('登记数据快照只适用于 FVS')
+            from .fvs_business import validate_expected
+            validate_expected(case['datasets'])
         if fvs and 'rows' in case:
-            raise ValueError('FVS 仅核对可见文本与绑定，不能通过 CSV 验收')
+            raise ValueError('FVS 用 datasets 核对快照，用 visible 核对画面，不支持 CSV')
     if not isinstance(plan.get('forbid_datasets',[]),list) or any(not isinstance(t,str) for t in plan.get('forbid_datasets',[])):
         raise ValueError('forbid_datasets 必须是数据集名清单')
     if not isinstance(plan.get('formulas',[]),list) or fvs and plan.get('formulas'):
@@ -187,7 +200,7 @@ def _bindings(path,doc,b):
 
 
 def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dict:
-    """按阅卷人用 pin-transfer 登记的陌生任务核对目标绑定、功能、公式与视觉要求。runtime=true 执行实际预览用例。离线不签发运行通过。"""
+    """按阅卷人用 pin-transfer 登记的陌生任务核对目标绑定、功能、公式与视觉要求。runtime=true 实际预览。FVS 每例用 datasets 登记绑定列的独立有序快照，检查首屏、指标与原生联动，缺证据不计运行分。"""
     from .server import fr_validate_template
     from .grid_engine import to_a1
     from .storage import is_formula
@@ -231,13 +244,38 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
     if 'min_font' in plan:
         sizes=audit.get('design_review',{}).get('font_sizes',[])
         check(bool(sizes) and all((s.get('minimum') or 0)>=plan['min_font'] for s in sizes),'font')
+    models=[]
+    if b:
+        from .fvs_business import Analysis
+        from .fvs_runtime import run
+        for i,case in enumerate(plan['cases'],1):
+            snapshots=case.get('datasets',{})
+            analysis=Analysis(b,snapshots)
+            if snapshots:
+                check(not analysis.report()['blocked'],'business_'+str(i))
+            required={(entry['dataset'],entry['field']) for entry in actual
+                      if not (entry['field']=='无' and entry['role']=='category')}
+            required.update((link['dataset'],link['field']) for link in analysis.links)
+            missing=[dict(dataset=ds,field=col) for ds,col in sorted(required)
+                     if col not in snapshots.get(ds,{}).get('columns',[])]
+            models.append((analysis,missing))
     results=[]
     if runtime and not findings:
-        for case in plan['cases']:
+        for i,case in enumerate(plan['cases']):
             params=case.get('params',{})
-            screen=_visual(rel,params,1920,1080,case['visible'],digest)
-            result=dict(visual=screen['verified'],preview=screen['preview'])
-            if not b:
+            if b:
+                analysis,missing=models[i]
+                if not actual or missing:
+                    results.append(dict(passed=False,visual=False,preview='not_verified',complete=False,
+                                        missing_columns=missing[:100],reason='请在用例 datasets 登记所有绑定列的独立预期快照'))
+                    break
+                screen=run(rel,analysis,digest,click=bool(analysis.links),params=params,visible=case['visible'])
+                result={k:screen[k] for k in ('preview','interaction','steps','kpis','failures','unverified',
+                        'metrics','risks','reason','screenshot_path','screenshot_sha256') if k in screen}
+                result.update(visual=screen['verified'],complete=screen.get('complete',False))
+            else:
+                screen=_visual(rel,params,1920,1080,case['visible'],digest)
+                result=dict(visual=screen['verified'],preview=screen['preview'])
                 matched=[]
                 response=preview_check(rel,fmt='csv',params=params,csv_check=lambda rows:matched.append(rows==case['rows']))
                 result['csv']=bool(response.get('ok') and matched==[True] and not response.get('has_formula_errors'))
@@ -249,7 +287,7 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
         raise InputIssue('P002 验收期间文件发生变化')
     passed=not findings and len(results)==len(plan['cases']) and all(x['passed'] for x in results)
     static_score=round(50*(len(checked)-len(findings))/len(checked),2)
-    complete=len(results)==len(plan['cases']) and all(x['preview']=='captured' for x in results)
+    complete=len(results)==len(plan['cases']) and all(x['preview']=='captured' and x.get('complete',True) for x in results)
     runtime_score=round(50*sum(x['passed'] for x in results)/len(plan['cases']),2) if complete else None
     return dict(passed=passed,static_passed=not findings,profile_id=profile_id,profile_sha256=item['sha256'],
                 independent=True,static_score=static_score,static_max=50,runtime_score=runtime_score,runtime_max=50,
@@ -257,4 +295,4 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
                 static_checks=len(checked),checked_cases=len(results),
                 source_sha256=digest,findings=findings,cases=results,total_cases=len(plan['cases']),
                 matched_cases=sum(x['passed'] for x in results),status='passed' if passed else 'blocked' if findings else 'runtime_failed' if complete else 'runtime_unverified',
-                scope='仅核验登记项。FVS 核对绑定与真实页面可见文字，点击、画布内部数值和数据库提交另验。')
+                scope='仅核验登记项。FVS 核对快照、实际首屏和支持的分类点击及明细翻页。未核对数据库提交或每个图形的像素值。')

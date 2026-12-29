@@ -194,7 +194,7 @@ def _save(viewlet,output,dry,expected,change,*,linkage_defaults=None):
     result=io.save(viewlet,output,dry,expected,change,linkage_defaults=linkage_defaults)
     if result.get("ok"):
         result["preview"]="not_verified"
-        result["next_action"]="授权后请用 fr_validate_fvs_interactions(preview=true) 检查 HTML，点击效果仍需实测。"
+        result["next_action"]="授权后请用 fr_validate_fvs_interactions(preview=true) 检查 HTML，实测点击请用 fr_test_fvs_interactions(run_browser=true)。"
     return result
 
 
@@ -328,7 +328,8 @@ def fr_validate_fvs_interactions(viewlet:str,preview:bool=False) -> dict:
     try:
         boolean(preview)
         _,_,b,meta=io.read(viewlet)
-        validation=io.audit(b)
+        from .fvs_business import apply_business
+        validation=apply_business(b,io.audit(b))
         details=fr_inspect_fvs_events(viewlet)
         if meta["source_sha256"]!=details["source_sha256"]:
             raise ValueError("检查期间源文件变化")
@@ -343,7 +344,7 @@ def fr_validate_fvs_interactions(viewlet:str,preview:bool=False) -> dict:
                "passed" if result["ok"] else "service_error")
         ok=status=="passed"
     return dict(ok=ok,status="passed" if ok else "blocked",validation=validation,preview=status,
-                browser_interaction="not_verified",references=details["references"],warnings=details["warnings"],**meta)
+                browser_interaction="not_verified",next_action="用 fr_test_fvs_interactions(run_browser=true) 实测分类、翻页与回切" if ok else "先修复 validation 中的阻断",references=details["references"],warnings=details["warnings"],**meta)
 
 
 TOOLS=(fr_inspect_fvs_events,fr_manage_fvs_events,fr_set_fvs_linkage,fr_set_fvs_refresh,fr_set_fvs_pagination,

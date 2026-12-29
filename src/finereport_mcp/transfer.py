@@ -152,7 +152,7 @@ def fr_plan_transfer(viewlet: str, requirement: str, dataset: str, dimensions: l
             return block('此方案的 FVS 参数用于点击联动。独立查询控件请另用 fr_add_fvs_widget 配置。')
         if shares and table and kinds:
             checks.append('已参考示例主图与明细区高度占比，按目标画布保留可读行高和工具栏。')
-        checks.append('用 fr_validate_fvs_interactions 和 fr_review_visual 检查引用、轴字、对比度及末页。')
+        checks.append('保留所有可选类别明细。先用 fr_validate_fvs_interactions 和 fr_audit_fvs_business 检查覆盖，再用 fr_review_visual 实测首屏、fr_test_fvs_interactions(run_browser=true) 回放点击、翻页与回切。')
     else:
         sheet=root.find('Report')
         if sheet is None or sheet.find('Block') is not None:

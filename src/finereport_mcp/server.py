@@ -61,7 +61,7 @@ mcp = FastMCP(
         "大屏先用 fr_tool_help 查询 fr_create_blank_fvs 的设计指引。允许参考时先用 fr_search_templates(ext='fvs') 选本机同类示例，"
         "再用 fr_inspect_fvs(design=true) 看主次、字号、色彩和对齐。围绕业务问题排版，避免整排色条、等大卡片和冗余说明。"
         "大屏用 fr_manage_fvs_pages 与 fr_manage_fvs_resources 检查，空白模板用 fr_create_blank_fvs。"
-        "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。"
+        "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。指标卡用数值度量，单环占比不要将同一字段同时设为分类和系列。联动保留全部类别明细，用默认参数控制首屏，标题不可写死。用 fr_audit_fvs_business 检查业务，再用 fr_test_fvs_interactions(run_browser=true) 实测点击和翻页。登记独立用例时在 cases[].datasets 提供有序数据快照，未实测不得报运行通过。"
         "同一 CPT 跨模块用 fr_apply_changeset 预检，确认源和计划两项哈希后仅另存一次。"
         "交付前用 fr_diff_template、fr_validate_native 核对，导出用 fr_export_report；未授权不得声称预览通过。"
         "在线模板使用 online:ID，服务器数据集使用 server:ID；无授权接口绝不以本地数据代替。"
@@ -437,13 +437,14 @@ def fr_upsert_param(
 @register
 def fr_validate_template(viewlet: str, verbose: bool = False) -> dict[str, Any]:
     """静态审计 SQL、JS、XML 和文件格式。CPT 额外检查参数联动、父子格、SQL 简洁性、尺寸和分页风险。
-    动态行列需另用 fr_check_pagination 传展开数，交叉汇总用 fr_check_crosstab。场景试算与在线预览需另行调用。FVS 核对结构、SQL 和 JS。"""
+    动态行列需另用 fr_check_pagination 传展开数，交叉汇总用 fr_check_crosstab。场景试算与在线预览需另行调用。FVS 核对结构、SQL、JS 及可离线识别的业务问题，业务证据见 business_review，运行验证另用 fr_test_fvs_interactions。"""
     cfg = Settings.load()
     target = resolve_viewlet_path(viewlet, cfg, must_exist=True)
     if target.suffix.lower() == '.fvs':
         try:
             board = Board(target)
-            report = fvs_io.audit(board,verbose)
+            from .fvs_business import apply_business
+            report = apply_business(board,fvs_io.audit(board,verbose))
             report['viewlet'] = to_viewlet_relpath(target, cfg)
             return report
         except Exception as exc:
@@ -694,7 +695,10 @@ from .examples import fr_find_examples, fr_learn_example
 from .transfer import fr_plan_transfer
 from .transfer_review import fr_score_transfer, fr_review_visual
 
-for tool in (fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
+from .fvs_business import fr_audit_fvs_business
+from .fvs_runtime import fr_test_fvs_interactions
+
+for tool in (fr_audit_fvs_business, fr_test_fvs_interactions, fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
              fr_validate_writeback_mapping,
              fr_configure_form_behavior,
              fr_inspect_form_behavior,

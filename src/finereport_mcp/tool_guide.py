@@ -558,6 +558,8 @@ EXAMPLES.update({
     'fr_learn_example':dict(viewlet='demo/analytics/产品营收分析.fvs'),
     'fr_plan_transfer':dict(viewlet='work/设备.fvs',requirement='条形图联动明细表',dataset='ds_device',
                             dimensions=['车间'],measures=['检修分钟'],parameters={'area':'车间'}),
+    'fr_audit_fvs_business':dict(viewlet='work/设备.fvs',datasets={'用能':{'columns':['设备','用量'],'rows':[['A',12],['B',17]]}}),
+    'fr_test_fvs_interactions':dict(viewlet='work/设备.fvs',run_browser=False,max_steps=60,timeout_seconds=65),
     'fr_review_visual':dict(viewlet='work/设备.fvs',capture=False),
     'fr_score_transfer':dict(viewlet='work/设备.fvs',profile_id='review_01',runtime=False),
 })

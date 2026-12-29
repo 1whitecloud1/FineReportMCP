@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -138,6 +138,26 @@
         "status",
         "structure",
         "widgets"
+      ]
+    },
+    "fr_audit_fvs_business": {
+      "input_sha256": "6716a176cb2474f909f6f48ef7d1ee81c2cf7804c06ccdf10516181631f44c38",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "blocked",
+        "complete",
+        "datasets",
+        "findings",
+        "kpis",
+        "links",
+        "passed",
+        "schema_version",
+        "scope",
+        "source_sha256",
+        "source_viewlet",
+        "status"
       ]
     },
     "fr_audit_js_dependencies": {
@@ -3800,6 +3820,33 @@
         "source",
         "sql_executed",
         "status"
+      ]
+    },
+    "fr_test_fvs_interactions": {
+      "input_sha256": "6d30c320138461e18c44355f7014e155d476dbe35f095a4ee287e0594be92bf8",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business",
+        "complete",
+        "failures",
+        "interaction",
+        "kpis",
+        "metrics",
+        "passed",
+        "preview",
+        "reason",
+        "risks",
+        "schema_version",
+        "screenshot_path",
+        "screenshot_sha256",
+        "source_sha256",
+        "source_viewlet",
+        "steps",
+        "unverified",
+        "verified",
+        "visual_passed"
       ]
     },
     "fr_test_param_scenarios": {

@@ -194,7 +194,7 @@ def register(mcp, fn):
         boundary.__doc__ = f"{inspect.getdoc(fn)}\n\n{tool_guide.SQL_GUIDANCE}"
     tool = Tool.from_function(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
                     "stability": spec["stability"], "legacy": spec["legacy"]},
-                    output_schema=output_for(name), timeout=120.0)
+                    output_schema=output_for(name), timeout=420.0 if name=="fr_score_transfer" else 150.0 if name=="fr_test_fvs_interactions" else 120.0)
     tool_guide.remember(tool)
     mcp.add_tool(tool)
     return fn
