@@ -76,6 +76,8 @@ def main(argv=None):
         ("probe","校验 MCP 工具、资源与 SQL 门禁"), ("rollback","回退版本或恢复接入前配置"),
         ("uninstall","解除接入并停用入口，保留用户数据及版本备份")]:
         sub = subs.add_parser(action, help=help_text)
+        if action == "serve":
+            sub.add_argument("--profile", choices=("core","full","fvs","form","cpt","data","docs"))
         if action == "probe":
             sub.add_argument("--stage-runtime",type=Path,help=argparse.SUPPRESS)
     subs.add_parser("docs", help="教程索引管理").add_argument("command",choices=["sync","rebuild"])
@@ -94,6 +96,10 @@ def main(argv=None):
     opt = parser.parse_args(["version"] if args == ["--version"] else args)
     root = deploy.home()
     try:
+        if opt.action == "serve":
+            from .server import main as serve
+            serve(opt.profile)
+            return 0
         if opt.action == "version":
             data = deploy.build_info()
         elif opt.action == "pin-transfer":

@@ -24,13 +24,13 @@ async def exercise(folder):
                      b'<C c="0" r="0"><O t="N">1</O></C><C c="1" r="0"><O>Detail</O></C>'
                      b'</CellElementList></Report></WorkBook>')
     server=StdioServerParameters(command=sys.executable,args=['-B','-X','utf8',str(ROOT/'run_mcp.py')],
-        cwd=str(folder),env={'FR_HOME':str(folder),'FR_REPORTLETS_DIR':str(folder),
+        cwd=str(folder),env={'FR_MCP_TOOL_PROFILE':'full','FR_HOME':str(folder),'FR_REPORTLETS_DIR':str(folder),
         'FR_MCP_ENV_FILE':str(folder/'offline.env'),'FR_BASE_URL':'offline://not-authorized'})
     seen=set()
     async with stdio_client(server) as (reader,writer), ClientSession(reader,writer) as client:
         init=await client.initialize()
         tools={t.name for t in (await client.list_tools()).tools}
-        assert init.serverInfo.version=='1.7.0' and len(tools)==210 and (CHART|WRITE)<=tools
+        assert init.serverInfo.version=='1.8.0' and len(tools)==217 and (CHART|WRITE)<=tools
         assert len((await client.list_resources()).resources)==5
 
         async def call(name, **kwargs):

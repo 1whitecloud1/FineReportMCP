@@ -358,6 +358,18 @@ def diagnose(name, data, *, preflight=False, checks=None):
             check_columns(**data)
             if preflight and _dbx_request(data):
                 return DBX_HINT
+        elif name == 'fr_build_form':
+            if (data.get('viewlet') is None)==(data.get('spec') is None):
+                return 'viewlet 和 spec 只能指定一项'
+            if data.get('spec') is not None:
+                issue=diagnose('fr_build_cpt',dict(output_viewlet=data['output_viewlet'],spec=data['spec']),preflight=preflight,checks=checks)
+                if issue:
+                    return issue
+        elif name == 'fr_run_tool':
+            target=data['tool'].strip().removeprefix('mcp__finereport__')
+            if target not in CATALOG or target=='fr_run_tool':
+                return '只能指定已注册工具，不得嵌套 fr_run_tool'
+            return diagnose(target,data['arguments'],preflight=preflight,checks=checks)
         elif name == "fr_build_cpt":
             spec = data["spec"]
             if isinstance(spec, str):
@@ -476,7 +488,7 @@ WRITEBACK_TRIALS = {"fr_configure_form_behavior","fr_set_group_validation", "fr_
                     "fr_set_writeback_type", "fr_set_report_validation", "fr_manage_submit_events",
                     "fr_set_writeback_page", "fr_set_production_pagination", "fr_build_writeback", "fr_set_cell_event", "fr_version_cpt"}
 TRIALS = DATASET_TRIALS | WRITEBACK_TRIALS | {
-    "fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style", "fr_set_cell_widget",
+    "fr_build_dashboard", "fr_build_form", "fr_build_cpt", "fr_edit_cpt_grid", "fr_set_cell_style", "fr_set_cell_widget",
     "fr_set_widget_dictionary", "fr_set_widget_validation", "fr_inspect_cell_properties",
     "fr_validate_writeback", "fr_inspect_dataset",
 }
@@ -484,7 +496,7 @@ TRIALS = DATASET_TRIALS | WRITEBACK_TRIALS | {
 
 def _trial(name, arguments, result):
     """Explicit allowlist. Never forward user flags that would publish or probe."""
-    from . import server, cells, cell_widgets, datasets, writeback_tools, production_pages
+    from . import server, cells, cell_widgets, datasets, writeback_tools, production_pages, workflows
     try:
         if name == "fr_inspect_cell_properties":
             info = cells.fr_inspect_cell_properties(**arguments)
@@ -501,7 +513,7 @@ def _trial(name, arguments, result):
         if name == "fr_validate_writeback":
             outcome = writeback_tools.fr_validate_writeback(**arguments)
         else:
-            module = next(m for m in (server, cells, cell_widgets, datasets, writeback_tools, production_pages)
+            module = next(m for m in (server, cells, cell_widgets, datasets, writeback_tools, production_pages, workflows)
                           if hasattr(m, name))
             outcome = getattr(module, name)(**dict(arguments, dry_run=True))
         findings = [v for v in outcome.get("warnings", []) if isinstance(v,str) and
@@ -524,6 +536,8 @@ def _trial(name, arguments, result):
         return "dataset_name 存在引用或依赖无法确定，先用 fr_check_dataset_dependencies 核对"
     if outcome.get("code") == "P002":
         return "P002 源版本已变化，请重新检查模板版本和 expected_source_sha256"
+    if name in ('fr_build_dashboard','fr_build_form'):
+        return str(outcome.get('error','批量构建预检未通过'))[:320]
     if name in ("fr_build_writeback","fr_set_cell_event","fr_version_cpt","fr_configure_form_behavior","fr_set_group_validation"):
         return str(outcome.get("error","填报预检未通过"))[:320]
     if name in WRITEBACK_TRIALS or name == "fr_validate_writeback":
@@ -558,6 +572,15 @@ EXAMPLES.update({
     'fr_learn_example':dict(viewlet='demo/analytics/产品营收分析.fvs'),
     'fr_plan_transfer':dict(viewlet='work/设备.fvs',requirement='条形图联动明细表',dataset='ds_device',
                             dimensions=['车间'],measures=['检修分钟'],parameters={'area':'车间'}),
+    'fr_plan_task':dict(requirement='大屏验收',viewlet='work/设备.fvs'),
+    'fr_accept':dict(viewlet='work/设备.fvs',runtime=False),
+    'fr_next_step':{},
+    'fr_run_tool':dict(tool='fr_list_datasets',arguments=dict(viewlet='work/设备.fvs')),
+    'fr_diagnose':dict(viewlet='work/设备.fvs'),
+    'fr_build_dashboard':dict(output_viewlet='work/能耗.fvs',spec=dict(dataset='energy',category='部门',value='用量',parameter='dept',default='甲',
+        datasets=[dict(name='energy',kind='embedded',spec=dict(columns=['部门',dict(name='用量',type='int')],rows=[['甲',28],['乙',17]]))]),dry_run=True),
+    'fr_build_form':dict(output_viewlet='work/填报.cpt',spec=dict(cells=[dict(coord='A1',text='备注'),dict(coord='B1',text='')]),
+                         form=dict(widgets=[dict(coord='B1',widget_type='textarea')]),dry_run=True),
     'fr_check_fvs_consistency':dict(viewlet='work/设备.fvs',rules=[dict(kind='capacity',dataset='用能',by=['部门'],value='用量',target='@预算',limit='额度'),dict(kind='aggregate',dataset='用能',target='总量',value='用量')],reference={'预算':dict(columns=['部门','额度'],rows=[['A',15]])}),
     'fr_fit_fvs_table':dict(viewlet='work/设备.fvs',widget='明细',page_rows=5,dry_run=True),
     'fr_import_fvs_snapshots':dict(viewlet='work/设备.fvs',files=[dict(dataset='用能',file_path='energy.csv',keys=['部门'],options=dict(types={'用量':'int'}))],dry_run=True),
@@ -576,14 +599,19 @@ def fr_tool_help(tool: str, arguments: dict | None = None) -> dict:
     if name not in CATALOG:
         if name in ("schema_columns", "mcp__dbx__schema_columns"):
             return dict(ok=False, next_action=DBX_HINT, matches=["fr_schema_columns"])
-        words = name.lower().split()
-        matches = [k for k, (desc, _) in CATALOG.items()
-                   if all(w in (k + " " + (desc or "")).lower() for w in words)]
-        return dict(ok=False, matches=matches[:15] or _suggest(name),
-                    next_action="请用返回的已注册工具名查询参数，勿自行拼接工具名")
+        from .routing import search
+        topic,matches=search(name)
+        return dict(ok=False, profile=topic,matches=matches or _suggest(name),
+                    choices=[dict(tool=k,purpose=(CATALOG[k][0] or '').split('。')[0][:80]) for k in matches],
+                    next_action="用准确名称查询声明。客户端未刷新可用 fr_run_tool 调用。")
     desc, validator = CATALOG[name]
     result = dict(ok=True, tool=name, description=desc, input_schema=validator.schema,
                   scope="检查声明、参数、目标冲突、SQL 简洁性、CASE 理由和可解析字段。未执行查询或写入。完整模板检查请在支持的工具传 dry_run=true")
+    if name=='fr_build_form':
+        result['form_guide']=CATALOG['fr_build_writeback'][0]
+    if name=='fr_build_dashboard':
+        result['step_tools']=['fr_add_fvs_widget','fr_set_fvs_layout','fr_set_fvs_style','fr_edit_fvs_table',
+                             'fr_set_fvs_linkage','fr_set_fvs_refresh','fr_create_dataset']
     if name in EXAMPLES:
         result["example"] = EXAMPLES[name]
     if name in ('fr_create_blank_fvs','fr_build_fvs','fr_add_fvs_widget','fr_inspect_fvs','fr_set_fvs_style'):

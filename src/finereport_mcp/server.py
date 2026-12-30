@@ -168,6 +168,9 @@ def fr_env_status() -> dict[str, Any]:
     ext_frm = bool(cfg.frm_skill_dir and (cfg.frm_skill_dir / "scripts" / "validate_frm.py").is_file())
     return {
         "mcp_version": __version__,
+        "tool_profile": (routing.SESSION.get() or {}).get('profile',routing.DEFAULT),
+        "listed_tools": len(routing.visible((routing.SESSION.get() or {}).get('profile',routing.DEFAULT),
+                                           (routing.SESSION.get() or {}).get('extra',[]))),
         "contract": api_contract.capabilities(),
         "release_version": cfg.release_version,
         "demo_mode": "hsqldb_snapshot_sqlite_readonly" if cfg.demo_db and cfg.demo_db.suffix == ".script" else "sqlite_readonly",
@@ -695,12 +698,14 @@ from .examples import fr_find_examples, fr_learn_example
 from .transfer import fr_plan_transfer
 from .transfer_review import fr_score_transfer, fr_review_visual
 
+from . import routing, workflows
 from .fvs_business import fr_audit_fvs_business
 from .fvs_batch import fr_import_fvs_snapshots, fr_fit_fvs_table
 from .fvs_consistency import fr_check_fvs_consistency
 from .fvs_runtime import fr_test_fvs_interactions
 
-for tool in (fr_import_fvs_snapshots, fr_fit_fvs_table, fr_check_fvs_consistency, fr_audit_fvs_business, fr_test_fvs_interactions, fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
+for tool in (routing.fr_plan_task, routing.fr_run_tool, routing.fr_next_step, workflows.fr_build_dashboard,
+             workflows.fr_build_form, workflows.fr_diagnose, workflows.fr_accept, fr_import_fvs_snapshots, fr_fit_fvs_table, fr_check_fvs_consistency, fr_audit_fvs_business, fr_test_fvs_interactions, fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
              fr_validate_writeback_mapping,
              fr_configure_form_behavior,
              fr_inspect_form_behavior,
@@ -755,7 +760,13 @@ def resource_online_connections() -> str:
     return json.dumps(online_tools.fr_check_online_connection(), ensure_ascii=False)
 
 
-def main() -> None:
+def main(profile=None) -> None:
+    import os
+    profile=profile or os.environ.get("FR_MCP_TOOL_PROFILE","core")
+    if profile not in routing.TOPICS:
+        raise ValueError("FR_MCP_TOOL_PROFILE 可选 core、fvs、form、cpt、data、docs、full")
+    routing.DEFAULT=profile
+    mcp.instructions=routing.INTRO
     mcp.run(transport="stdio", show_banner=False)
 
 

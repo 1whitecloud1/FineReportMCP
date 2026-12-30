@@ -67,8 +67,8 @@ async def client(command, argv, version, prefix, native_home=None):
     src = source.relative_to(base).as_posix()
     dst = source.with_name(prefix + ".cpt")
     dest = dst.relative_to(base).as_posix()
-    count = 136 if version == "0.18.0" else 210
-    params = StdioServerParameters(command=str(command), args=list(argv), env=dict(os.environ))
+    count = 136 if version == "0.18.0" else 217
+    params = StdioServerParameters(command=str(command), args=list(argv), env=dict(os.environ,FR_MCP_TOOL_PROFILE="full"))
     async with stdio_client(params) as streams, ClientSession(*streams) as session:
         info = await session.initialize()
         assert info.serverInfo.name == "finereport-mcp" and info.serverInfo.version == version
@@ -87,7 +87,7 @@ async def client(command, argv, version, prefix, native_home=None):
                 data = json.dumps(tool.inputSchema, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
                 assert sha256(data.encode()).hexdigest() == frozen[tool.name].get("input_sha256_110", frozen[tool.name]["input_sha256"]), tool.name
             print("PASS actual 0.18.0 inputs 136/136 and resources 5/5", flush=True)
-        if version == "1.7.0":
+        if version == "1.8.0":
             from finereport_mcp.api_contract import CONTRACT, _hash, output_for
             assert payload["schema_version"] == CONTRACT["schema_version"] and not payload["contract"]["platform_write"]
             for tool in tools:
@@ -101,22 +101,31 @@ async def client(command, argv, version, prefix, native_home=None):
         assert common <= set(result.structuredContent) and result.structuredContent["target_viewlet"] == dest
         assert result.structuredContent["bytes_written"] == len(SEED)
         print("clone response:", version, sorted(result.structuredContent), flush=True)
-        if version == "1.7.0":
+        if version == "1.8.0":
             assert result.structuredContent["change_set"]["output_sha256"] == sha256(SEED).hexdigest()
             invalid = await session.call_tool("fr_manage_pagination",
                 {"viewlet":src, "dry_run":"false", "output_viewlet":"denied.cpt"})
             assert invalid.isError and not (base / "denied.cpt").exists()
-        if version == "1.7.0" and native_home:
+        if version == "1.8.0" and native_home:
             await installed_workflow(session, src, base, prefix)
         rejected = await session.call_tool("fr_clone_template", {"source_viewlet":src, "target_viewlet":dest})
         assert rejected.isError and dst.read_bytes() == SEED and not list(base.rglob(".fr-*"))
         print("PASS", prefix, version, "Python", sys.version.split()[0], count, "tools", len(resources),
               "resources; Chinese/deep paths, no overwrite, offline", flush=True)
 
-    if version == "1.7.0":
-        native = Path(sys.prefix) / "share/finereport_mcp/native"
-        for name in ("CheckNativeStructure.java", "CheckNativeValidation.java"):
-            assert (native / name).is_file()
+    if version == "1.8.0":
+        # Standalone builds carry the readers in their own runtime. Inspect an
+        # isolated install, regardless of what is installed in the test Python.
+        with TemporaryDirectory(prefix="reader-check-") as tmp:
+            if list(argv) == ["--serve"]:
+                home = Path(tmp) / "mcp"
+                run_clean([command, "install"], tmp, dict(os.environ, FR_MCP_HOME=str(home)), capture=True)
+                native, = (home / "versions").glob(f"{version}-*/_internal/finereport_mcp/native")
+            else:
+                native = Path(sys.prefix) / "share/finereport_mcp/native"
+            for name in ("CheckNativeStructure.java", "CheckNativeValidation.java"):
+                assert (native / name).read_bytes().replace(b"\r\n", b"\n") == (
+                    ROOT / "scripts" / name).read_bytes().replace(b"\r\n", b"\n")
         if native_home:
             assert source.read_bytes() == SEED
             # This second isolated server receives only the synthetic input digest.
@@ -157,7 +166,7 @@ def codex_config(profile, env, command, argv):
 
 def clean(args):
     label = args.folder.resolve()
-    wheel, = label.glob("finereport_mcp-1.7.0-*.whl")
+    wheel, = label.glob("finereport_mcp-1.8.0-*.whl")
     if args.upgrade:
         previous, = (ROOT / "dist/rollback-018-local").glob("finereport_mcp-0.18.0-*.whl")
         if sha256(previous.read_bytes()).hexdigest() != "96de909d452e860cba5637793669eb9f869c179f813528830e28b4985e07cb35":
@@ -206,14 +215,14 @@ def clean(args):
             install(python, env, previous)
             check("0.18.0", "baseline")
             install(python, env, wheel, replace=True)
-            check("1.7.0", "upgrade")
+            check("1.8.0", "upgrade")
             install(python, env, previous, replace=True)
             check("0.18.0", "rollback")
             install(python, env, wheel, replace=True)
-            check("1.7.0", "reinstall")
+            check("1.8.0", "reinstall")
         else:
             install(python, env, wheel)
-            check("1.7.0", "clean")
+            check("1.8.0", "clean")
         run_clean([python, "-m", "pip", "--isolated", "check"], profile, env, timeout=30)
         if args.codex:
             codex_config(profile, env, python, ["-B", "-m", "finereport_mcp.server"])
@@ -224,7 +233,7 @@ def clean(args):
             result = run_clean([exe, "--doctor", "--env-file", settings], profile, env, capture=True, timeout=80)
             assert "FineReport" in result.stdout
             print("PASS clean EXE --doctor", flush=True)
-            check("1.7.0", "exe", exe)
+            check("1.8.0", "exe", exe)
         print("PASS wheel_sha256", sha256(wheel.read_bytes()).hexdigest(), flush=True)
 
 

@@ -93,23 +93,101 @@ def _repeat(name, data):
 
 
 class RequestBoundary(Middleware):
-    """Validate before the framework can coerce false, 0, strings or log bad input."""
+    """Per-session discovery and recovery. All calls reach one original validation path."""
+    async def _state(self, ctx):
+        from . import routing
+        if ctx is not None:
+            try:
+                state=await ctx.get_state('fr_route')
+                if state is not None:
+                    return state
+            except (RuntimeError,AttributeError):
+                pass
+        return dict(profile=routing.DEFAULT,extra=[],sequence=[],position=0)
+
+    async def on_list_tools(self, context, call_next):
+        from . import routing
+        state=await self._state(context.fastmcp_context)
+        allowed=routing.visible(state['profile'],state.get('extra',[]))
+        tools={t.name:t for t in await call_next(context)}
+        result=[]
+        for name in allowed:
+            if name not in tools:
+                continue
+            t=tools[name]
+            doc=(t.description or '').split('\n\n'+tool_guide.SQL_GUIDANCE)[0].strip()
+            if state['profile']!='full' and len(doc)>145:
+                doc=doc[:135]+'… 详见 fr_tool_help。'
+            result.append(t.model_copy(update={'description':doc}))
+        return result
+
     async def on_call_tool(self, context, call_next):
-        request = context.message
-        data = request.arguments if request.arguments is not None else {}
-        if request.name not in tool_guide.CATALOG:
-            matches = tool_guide._suggest(request.name)
-            raise ToolError("V001 未注册工具。用 fr_tool_help 确认名称。相近工具 " + "、".join(matches))
+        from . import routing
+        ctx=context.fastmcp_context
+        state=await self._state(ctx)
+        before=(state['profile'],state.get('extra',[]))
+        token=routing.SESSION.set(state)
         try:
-            reason = tool_guide.diagnose(request.name, data)
-        except (KeyError, TypeError, ValueError, RecursionError):
-            reason = "参数结构无效或嵌套过深"
+            return await self._handle(context,call_next,state)
+        finally:
+            routing.SESSION.reset(token)
+            if ctx is not None:
+                try:
+                    await ctx.set_state('fr_route',state)
+                    if before!=(state['profile'],state.get('extra',[])):
+                        await ctx.session.send_tool_list_changed()
+                except Exception:
+                    # A disconnected client cannot undo an already completed edit.
+                    # Discovery state is advisory and does not grant permissions.
+                    pass
+
+    async def _handle(self,context,call_next,state):
+        from . import routing
+        request=context.message
+        name=request.name
+        data=request.arguments if request.arguments is not None else {}
+        if name=='fr_run_tool':
+            if not isinstance(data,dict) or set(data)!={'tool','arguments'} or not isinstance(data['tool'],str) or not isinstance(data['arguments'],dict):
+                raise ToolError('V001 fr_run_tool 仅接受 tool 字符串和 arguments 对象')
+            name=data['tool'].strip().removeprefix('mcp__finereport__')
+            data=data['arguments']
+            if name=='fr_run_tool':
+                raise ToolError('V001 不允许嵌套 fr_run_tool')
+            context=context.copy(message=request.model_copy(update={'name':name,'arguments':data}))
+        if name not in tool_guide.CATALOG:
+            matches=routing.search(name[:150])[1] or tool_guide._suggest(name)
+            raise ToolError('V001 未注册工具。用 fr_tool_help 确认名称。相近工具 '+'、'.join(matches))
+        try:
+            reason=tool_guide.diagnose(name,data)
+        except (KeyError,TypeError,ValueError,RecursionError):
+            reason='参数结构无效或嵌套过深'
+        key=_hash([name,{k:v for k,v in data.items() if k not in ('output_viewlet','target_viewlet')}])
+        last=state.get('failed') or {}
         if reason:
-            if isinstance(data,dict) and _repeat(request.name, data)>1:
-                reason += "。相同参数重复失败，请先用 fr_tool_help 预检并修改原因，勿只更换输出文件名"
-            raise ToolError(tool_guide.error_message(request.name, reason) + "。未执行")
-        with request_budget():
-            return await call_next(context)
+            extra=routing.fail(state,name,key,reason.split(' ')[0] if reason.startswith(('D002 ','P001 ')) else 'V001')
+            if last.get('key')==key:
+                reason+='。相同参数重复失败，'+extra+'，勿只更换输出文件名'
+            raise ToolError(tool_guide.error_message(name,reason)+'。未执行')
+        if (last.get('key')==key and last['count']>=2 and last['code'] in ('V001','W001','D002')
+                and monotonic()-last.get('time',0)<300):
+            raise ToolError(last['code']+' 重复失败，已停止重试。'+last['advice']+'。先核对 '+name+' 的参数或重新读取源模板')
+        try:
+            with request_budget():
+                out=await call_next(context)
+        except ToolError as exc:
+            code=str(exc).split(' ',1)[0]
+            tip=routing.fail(state,name,key,code if re.fullmatch(r'[A-Z][0-9]{3}',code) else 'V001')
+            if last.get('key')==key:
+                raise ToolError(str(exc)+'。重复失败，'+tip) from None
+            raise
+        result=getattr(out,'structured_content',None) or {}
+        if name=='fr_tool_help' and result.get('valid') and data.get('tool')==last.get('tool'):
+            state['failed']=None
+        elif name!='fr_tool_help' and (result.get('ok') is False or result.get('status') in ('blocked','runtime_failed')):
+            routing.fail(state,name,key,result.get('code') or 'blocked')
+        else:
+            routing.record(state,name,result)
+        return out
 
 
 def output_for(name):
@@ -194,7 +272,7 @@ def register(mcp, fn):
         boundary.__doc__ = f"{inspect.getdoc(fn)}\n\n{tool_guide.SQL_GUIDANCE}"
     tool = Tool.from_function(boundary, tags={spec["stability"]}, meta={"schema_version": SCHEMA,
                     "stability": spec["stability"], "legacy": spec["legacy"]},
-                    output_schema=output_for(name), timeout=420.0 if name=="fr_score_transfer" else 150.0 if name=="fr_test_fvs_interactions" else 120.0)
+                    output_schema=output_for(name), timeout=420.0 if name in ("fr_score_transfer","fr_accept") else 150.0 if name=="fr_test_fvs_interactions" else 120.0)
     tool_guide.remember(tool)
     mcp.add_tool(tool)
     return fn

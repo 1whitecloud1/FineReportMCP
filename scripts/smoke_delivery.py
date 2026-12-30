@@ -168,7 +168,7 @@ async def exercise(folder, base):
                FR_EXPORT_PARAMETERS="region", FR_MCP_ENV_FILE=str(folder/"offline.env"), FR_BASE_URL=base)
     def session():
         return stdio_client(StdioServerParameters(command=sys.executable,
-            args=["-B", "-X", "utf8", str(ROOT/"run_mcp.py")], cwd=str(folder), env=env))
+            args=["-B", "-X", "utf8", str(ROOT/"run_mcp.py")], cwd=str(folder), env=dict(env,FR_MCP_TOOL_PROFILE="full")))
 
     seen = set()
     online = dict(fr_list_online_templates={}, fr_get_online_template_params=dict(template_id="online:sales"),
@@ -200,7 +200,7 @@ async def exercise(folder, base):
     async with session() as (reader, writer), ClientSession(reader, writer) as client:
         info = await client.initialize()
         tools = {t.name for t in (await client.list_tools()).tools}
-        assert info.serverInfo.version == "1.7.0" and len(tools) == 210 and EXPECTED <= tools
+        assert info.serverInfo.version == "1.8.0" and len(tools) == 217 and EXPECTED <= tools
         assert len(EXPECTED) == 33
         assert not tools.intersection({"fr_apply_publish","fr_apply_mount","fr_apply_schedule","fr_restore_template_version"})
         for i,(intent, args) in enumerate([
@@ -307,7 +307,7 @@ async def exercise(folder, base):
                 assert result["rows"] == [{"area":"East"}]
         error = await call("fr_get_online_template_params", False, template_id="online:not-allowed")
         assert error["code"] == "directory_forbidden"
-    print("1.7.0: 210 tools / 5 resources; 33/33 delivery tools exercised; 14/14 online mock + offline; 3/3 local intentions; "
+    print("1.8.0: 217 tools / 5 resources; 33/33 delivery tools exercised; 14/14 online mock + offline; 3/3 local intentions; "
           "3/3 online resources; 5 export types + FVS; actual platform=not_verified")
 
 

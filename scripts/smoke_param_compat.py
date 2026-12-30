@@ -64,13 +64,13 @@ async def exercise(work,exe):
     else:
         command=str(exe.resolve(strict=True))
         args=['--serve']
-    config=StdioServerParameters(command=command,args=args,env=env,cwd=str(work))
+    config=StdioServerParameters(command=command,args=args,env=dict(env,FR_MCP_TOOL_PROFILE="full"),cwd=str(work))
     print('MCP stdio:',command,' '.join(args),flush=True)
     async with stdio_client(config) as streams, ClientSession(*streams) as client:
         info=await client.initialize()
-        assert info.serverInfo.version=='1.7.0'
+        assert info.serverInfo.version=='1.8.0'
         tools=(await client.list_tools()).tools
-        assert len(tools)==210
+        assert len(tools)==217
         print('Catalog OK:',len(tools),info.serverInfo.version,flush=True)
 
         async def call(tool,blocked=False,**kw):

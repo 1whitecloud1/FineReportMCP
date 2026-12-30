@@ -17,12 +17,12 @@ async def main():
         raise ValueError('--offline does not write examples')
     params = StdioServerParameters(command=sys.executable, args=['-B', '-X', 'utf8', str(ROOT / 'run_mcp.py')],
                                    cwd=str(ROOT.parent),
-                                   env={'FR_BASE_URL': 'offline://not-authorized'} if offline else None)
+                                   env={'FR_MCP_TOOL_PROFILE':'full','FR_BASE_URL': 'offline://not-authorized'} if offline else {"FR_MCP_TOOL_PROFILE":"full"})
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
         init = await session.initialize()
-        assert init.serverInfo.version == '1.7.0', init.serverInfo
+        assert init.serverInfo.version == '1.8.0', init.serverInfo
         tools = await session.list_tools()
-        assert len(tools.tools) == 210
+        assert len(tools.tools) == 217
         assert len((await session.list_resources()).resources) == 5
         print('MCP ready', init.serverInfo.version, len(tools.tools), 'tools in', round(monotonic()-start, 2), 's')
 

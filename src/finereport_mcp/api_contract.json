@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -11,6 +11,29 @@
     "finereport://templates/catalog"
   ],
   "tools": {
+    "fr_accept": {
+      "input_sha256": "e248bea7f14bfc2dfc2fec58d9f8af443850b45ba00964e27d270d1ff5b4401a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "accepted",
+        "diagnosis",
+        "independent",
+        "kind",
+        "next_action",
+        "passed",
+        "preview",
+        "review",
+        "runtime_verified",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "submit_executed",
+        "total_score",
+        "viewlet"
+      ]
+    },
     "fr_add_float_element": {
       "input_sha256": "d0679e1561323631e15e668e1b8c6188de6efbfd28a20106613852f857af5e59",
       "stability": "stable",
@@ -289,6 +312,52 @@
         "warnings"
       ],
       "input_sha256_110": "124421943b1ee8e5ebf93aa86f7963f71631c6bc0bad1ab84f986b09c9eb2943"
+    },
+    "fr_build_dashboard": {
+      "input_sha256": "9b913b510a495ef8789d2462bd3280419832b64664a6aedb40eb3e2ca7f4808e",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "business_review",
+        "change_set",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "steps",
+        "validation"
+      ]
+    },
+    "fr_build_form": {
+      "input_sha256": "7494246ce548279d00ecc099d501df54d34cc14e43fe01fc1717afc876658c96",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "audit",
+        "change_set",
+        "code",
+        "dry_run",
+        "error",
+        "next_action",
+        "ok",
+        "output_sha256",
+        "output_viewlet",
+        "preview",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "submit_executed",
+        "writeback"
+      ]
     },
     "fr_build_fvs": {
       "input_sha256": "ba9b070dba25270301aca9904e8c6f115351ea5acf22b3852ff54b21a8ebf967",
@@ -962,6 +1031,25 @@
         "warnings"
       ],
       "input_sha256_110": "06c1574b6168d7c81fe532052e0322ce35cc1b6d3ec71b9f9409a8427ec9041a"
+    },
+    "fr_diagnose": {
+      "input_sha256": "8a1e8a3722e622b34890287ea5d486b87225f7188e73a936d855ef198330583a",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "blocked",
+        "checks",
+        "kind",
+        "next_action",
+        "passed",
+        "runtime_verified",
+        "schema_version",
+        "source_sha256",
+        "status",
+        "unverified",
+        "viewlet"
+      ]
     },
     "fr_diff_frm_to_fvs": {
       "input_sha256": "fdb5bcaab20ad2f0399677614586f1744140d352d1e0a744b1d46680045a19f3",
@@ -2459,6 +2547,21 @@
       ],
       "input_sha256_110": "afd62d787e8662103ff6e8c1860f3b6463d850e64666e6355c44dd4d001a4ffc"
     },
+    "fr_next_step": {
+      "input_sha256": "99334726611ccf58a148b0814696bfa6fe08c1b2d027e946beccf5a74331c9aa",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "arguments",
+        "last",
+        "next_action",
+        "next_tool",
+        "profile",
+        "remaining",
+        "schema_version"
+      ]
+    },
     "fr_patch_dataset_sql": {
       "input_sha256": "36a9785fdd59ff99848bb9adfb9473561e4a0514d3532879de0d2844705c01e8",
       "stability": "stable",
@@ -2492,6 +2595,25 @@
         "source_viewlet"
       ],
       "input_sha256_110": "9cf4952dfb49ddef8e7b4079e0df49ed19c6dd2c0bf63d3bae6be657ef4e962b"
+    },
+    "fr_plan_task": {
+      "input_sha256": "2c602d1f6b9e370f3e2cc83ad567e6497167b12498d023084faf06da2702c060",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "available",
+        "candidates",
+        "fallback",
+        "guide",
+        "listed",
+        "next_action",
+        "next_tool",
+        "ok",
+        "profile",
+        "schema_version",
+        "steps"
+      ]
     },
     "fr_plan_transfer": {
       "input_sha256": "c19d30a8f42a3ced8560d07980b3aa4b4cd00e5eadd002081e03649dd5832fc6",
@@ -2848,6 +2970,19 @@
         "rows",
         "schema_version",
         "source",
+        "status"
+      ]
+    },
+    "fr_run_tool": {
+      "input_sha256": "fe5ceca8df29ce8facab9a30fbedf12ce8be0367a536f8a1d91277093929db62",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "code",
+        "error",
+        "ok",
+        "schema_version",
         "status"
       ]
     },
@@ -3987,6 +4122,7 @@
       "legacy": false,
       "since_018": false,
       "output_fields": [
+        "choices",
         "description",
         "design_guide",
         "error",
@@ -3997,6 +4133,7 @@
         "matches",
         "next_action",
         "ok",
+        "profile",
         "schema_version",
         "scope",
         "tool",

@@ -36,15 +36,15 @@ def fixtures(folder):
 async def exercise(folder, command=sys.executable, args=None):
     fixtures(folder)
     params = StdioServerParameters(command=command, args=args or ['-B', '-X', 'utf8', str(ROOT / 'run_mcp.py')],
-                                   env={'FR_REPORTLETS_DIR': str(folder), 'FR_HOME': str(folder),
+                                   env={'FR_MCP_TOOL_PROFILE':'full','FR_REPORTLETS_DIR': str(folder), 'FR_HOME': str(folder),
                                         'FR_MCP_ENV_FILE': str(folder/'offline.env'),
                                         'FR_BASE_URL': 'offline://not-authorized'}, cwd=str(folder))
     called = set()
     async with stdio_client(params) as (r,w), ClientSession(r,w) as client:
         init = await client.initialize()
-        assert init.serverInfo.version == '1.7.0', init.serverInfo
+        assert init.serverInfo.version == '1.8.0', init.serverInfo
         tools = {t.name for t in (await client.list_tools()).tools}
-        assert len(tools) == 210 and EXPECTED <= tools
+        assert len(tools) == 217 and EXPECTED <= tools
         assert len((await client.list_resources()).resources) == 5
         async def call(tool, **kwargs):
             result = await client.call_tool(tool, arguments=kwargs)
