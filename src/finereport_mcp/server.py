@@ -61,7 +61,7 @@ mcp = FastMCP(
         "大屏先用 fr_tool_help 查询 fr_create_blank_fvs 的设计指引。允许参考时先用 fr_search_templates(ext='fvs') 选本机同类示例，"
         "再用 fr_inspect_fvs(design=true) 看主次、字号、色彩和对齐。围绕业务问题排版，避免整排色条、等大卡片和冗余说明。"
         "大屏用 fr_manage_fvs_pages 与 fr_manage_fvs_resources 检查，空白模板用 fr_create_blank_fvs。"
-        "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。指标卡用数值度量，单环占比不要将同一字段同时设为分类和系列。联动保留全部类别明细，用默认参数控制首屏，标题不可写死。用 fr_audit_fvs_business 检查业务，再用 fr_test_fvs_interactions(run_browser=true) 实测点击和翻页。登记独立用例时在 cases[].datasets 提供有序数据快照，未实测不得报运行通过。"
+        "大屏联动先 fr_inspect_fvs_events，写后 fr_validate_fvs_interactions。指标卡用数值度量，单环占比不要将同一字段同时设为分类和系列。联动保留全部类别明细，用默认参数控制首屏，标题不可写死。外部核算 CSV 用 fr_import_fvs_snapshots 一次导入并回读。先用 fr_check_fvs_consistency 核对业务键、分组汇总、排名、额度和默认参数，用 previous_viewlet 比较换数前后。勿用本模板生成验收答案。原生表格宽高不足用 fr_fit_fvs_table，避开联动遮挡，暗底明确指定浅色文字。独立方案 cases 配置 defaults、rules 和 reference。用 fr_audit_fvs_business 检查业务，再用 fr_test_fvs_interactions(run_browser=true) 实测点击和翻页。登记独立用例时在 cases[].datasets 提供有序数据快照，未实测不得报运行通过。"
         "同一 CPT 跨模块用 fr_apply_changeset 预检，确认源和计划两项哈希后仅另存一次。"
         "交付前用 fr_diff_template、fr_validate_native 核对，导出用 fr_export_report；未授权不得声称预览通过。"
         "在线模板使用 online:ID，服务器数据集使用 server:ID；无授权接口绝不以本地数据代替。"
@@ -696,9 +696,11 @@ from .transfer import fr_plan_transfer
 from .transfer_review import fr_score_transfer, fr_review_visual
 
 from .fvs_business import fr_audit_fvs_business
+from .fvs_batch import fr_import_fvs_snapshots, fr_fit_fvs_table
+from .fvs_consistency import fr_check_fvs_consistency
 from .fvs_runtime import fr_test_fvs_interactions
 
-for tool in (fr_audit_fvs_business, fr_test_fvs_interactions, fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
+for tool in (fr_import_fvs_snapshots, fr_fit_fvs_table, fr_check_fvs_consistency, fr_audit_fvs_business, fr_test_fvs_interactions, fr_find_examples, fr_learn_example, fr_plan_transfer, fr_score_transfer, fr_review_visual,
              fr_validate_writeback_mapping,
              fr_configure_form_behavior,
              fr_inspect_form_behavior,

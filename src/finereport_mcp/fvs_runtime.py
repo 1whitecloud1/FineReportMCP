@@ -30,7 +30,13 @@ _PAINT = r"""(() => {
      const m=this.getTransform(),xx=m.a*x+m.c*y+m.e,yy=m.b*x+m.d*y+m.f;
      let seen=trace.get(this.canvas);if(!seen){seen=new Map();trace.set(this.canvas,seen)}
      if(xx>=0&&yy>=0&&xx<this.canvas.width&&yy<this.canvas.height&&seen.size<4096)
-       seen.set(Math.round(xx)+':'+Math.round(yy),{v:String(v).trim().slice(0,512),x:xx,y:yy});
+     {
+       const metrics=this.measureText(v),f=Number((this.font.match(/([0-9.]+)px/)||[])[1]||0)*Math.abs(m.d);
+       const l=xx-metrics.actualBoundingBoxLeft*m.a,t=yy-metrics.actualBoundingBoxAscent*m.d;
+       const w=(metrics.actualBoundingBoxRight+metrics.actualBoundingBoxLeft)*Math.abs(m.a);
+       const h=(metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent)*Math.abs(m.d);
+       seen.set(Math.round(xx)+':'+Math.round(yy),{v:String(v).trim().slice(0,512),x:xx,y:yy,l,t,w,h,f,c:this.fillStyle});
+     }
    }
    return r;
  };
@@ -172,6 +178,7 @@ class Playback:
         self.shots=[]
         self.deadline=0
         self.params={}
+        self.quality={}
 
     def setup(self,page):
         page.add_init_script(_PAINT)
@@ -198,6 +205,15 @@ class Playback:
             previous=state
             page.wait_for_timeout(380)
         self.first=state
+        from .fvs_quality import RUNS
+        self.runs=page.evaluate(RUNS)
+        ids={r[0] for r in self.runs['runs']}
+        for wid in required:
+            if wid in self.model.tables and state.get(wid,{}).get('rows') and wid not in ids:
+                self.unknown.append('table_text_unobserved')
+        for w in self.model.board.pages[0]['widgets']:
+            if w['type']=='d-text-title' and not w.get('hide') and not w.get('parent') and w['id'] not in ids:
+                self.unknown.append('title_not_observed')
 
     def _check(self,page,link,key,index,action,save):
         w=link['dst']
@@ -213,6 +229,9 @@ class Playback:
                                 [link['src']['id'],key,link['src']['type']])
             if not point:
                 self.unknown.append('target_not_located')
+                self.steps.append(dict(action=action,target=w['name'],source=link['src']['name'],page=index,
+                                       category_index=link['keys'].index(key)+1,passed=False,rows_match=False,
+                                       reason='点击目标被遮挡或无法唯一定位',**save(page.screenshot(type='png'))))
                 return False
             page.mouse.click(*point)
             page.mouse.move(1,1)
@@ -243,7 +262,24 @@ class Playback:
                   actual_rows=len(actual),rows_match=match,paging_match=paging,other_charts_stable=unaffected,
                   passed=ok)
         if action!='initial':
-            step.update(save(page.screenshot(type='png')))
+            from io import BytesIO
+            from PIL import Image
+            from .fvs_quality import RUNS, pixels
+            runs=page.evaluate(RUNS)
+            payload=page.screenshot(type='png')
+            step.update(save(payload))
+            # Recheck the changed table after each click, including short final pages.
+            runs['runs']=[r for r in runs['runs'] if r[0]==wid and r[1]=='canvas']
+            runs['overflow']=[i for i in runs['overflow'] if i==wid]
+            quality=pixels(Image.open(BytesIO(payload)),runs,self.model)
+            step['quality']=quality
+            for issue in ('obscured_text','low_contrast','tiny_text','table_overflow'):
+                if quality[issue]:
+                    self.errors.append(issue)
+                    step['passed']=False
+            if quality['truncated'] or quality['unmeasured'] or (actual and not quality['samples']):
+                self.unknown.append('page_text_coverage_incomplete')
+                step['passed']=False
         self.steps.append(step)
         return stable and paging
 
@@ -351,7 +387,7 @@ def run(viewlet,model,digest,*,click,params=None,visible=None,width=1920,height=
     verified=complete and screen['verified'] and not actor.errors and not business['blocked']
     return dict(**{k:v for k,v in screen.items() if k!='verified'},verified=verified,
                 complete=complete,visual_passed=captured and screen['verified'] and not actor.errors,
-                kpis=actor.shots,steps=actor.steps,failures=sorted(set(actor.errors)),
+                quality=actor.quality,kpis=actor.shots,steps=actor.steps,failures=sorted(set(actor.errors)),
                 unverified=sorted(set(actor.unknown)),business=business,
                 interaction='not_tested' if not click else 'passed' if verified else 'failed' if
                 captured and (actor.errors or business['blocked']) else 'not_verified')
@@ -377,4 +413,6 @@ def fr_test_fvs_interactions(viewlet:str,run_browser:bool=False,params:dict | No
                    limit=max_steps,timeout=timeout_seconds)
     if sha256(path.read_bytes()).hexdigest()!=meta['source_sha256']:
         raise InputIssue('P002 测试期间源文件已改变')
-    return dict(**meta,**result,passed=result['verified'])
+    from .fvs_evidence import attach
+    out=dict(**meta,**result,passed=result['verified'])
+    return attach(out) if run_browser else out

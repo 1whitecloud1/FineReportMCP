@@ -4,7 +4,7 @@
 
 ## Windows 安装
 
-[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.6.0/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
+[下载 FineReport-MCP.exe](https://github.com/1whitecloud1/FineReportMCP/releases/download/v1.7.0/FineReport-MCP.exe)，在下载目录打开 PowerShell，运行以下命令。只用一个客户端时，删掉另一个 `--client` 选项。
 
 ```powershell
 .\FineReport-MCP.exe init
@@ -19,7 +19,7 @@
 - 做一张费用报销单，按部门检查预算上限，分别测试刚好用完和超出一元。
 - 按达梦 DM8 的 Oracle 兼容模式，检查订单查询中的空串比较。
 - 从本机 demo 找一张带斜线表头的交叉表，改用能耗数据，按部门和月份汇总电量。
-- 检查大屏的指标卡和分类数据，打开本机预览，逐个点击地区并翻页核对订单明细。
+- 核对大屏总量、分组排名和明细，检查各部门是否超预算，再实测默认选择、点击和翻页。
 - 查帆软官方教程，找出 SUMIFS 的用法和原文链接。
 
 [工具清单](src/finereport_mcp/api_contract.json) · [上游项目](https://github.com/HoneybadgerOvO/FineReportMCP) · [MIT 许可](LICENSE)

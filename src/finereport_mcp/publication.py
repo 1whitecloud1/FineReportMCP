@@ -106,8 +106,10 @@ def _check_domain(tool, args, key, *, requested_ec, membership):
             raise Blocked("D002", "单元格编辑越过请求工作表")
     if category == "dataset":
         if not ("dataset" in tool or "_param" in tool or tool in (
-                "fr_import_excel", "fr_edit_embedded_data", "fr_edit_cpt_grid", "fr_build_fvs", "fr_edit_fvs")):
+                "fr_import_fvs_snapshots", "fr_import_excel", "fr_edit_embedded_data", "fr_edit_cpt_grid", "fr_build_fvs", "fr_edit_fvs")):
             raise Blocked("D002", "发现未请求的数据集变化")
+        if tool == "fr_import_fvs_snapshots" and where.get("name") not in {v["dataset"] for v in args["files"]}:
+            raise Blocked("D002", "发现非目标快照变化")
         if (tool in {"fr_patch_dataset_sql", "fr_update_dataset", "fr_edit_embedded_data", "fr_delete_dataset"}
                 and args.get("dataset_name") and where.get("name") != args.get("dataset_name")):
             raise Blocked("D002", "发现非目标数据集变化")
@@ -163,6 +165,14 @@ class ChangeSet:
                 self.inputs.append((value, path, digest, False))
             except (OSError, ValueError):
                 # Let the domain method keep its existing error for an invalid request.
+                self.unresolved = True
+        if tool == "fr_import_fvs_snapshots":
+            from .file_datasets import _path, _read
+            try:
+                for item in args["files"][:20]:
+                    p = _path(self.cfg, item["file_path"])
+                    self.inputs.append((item["file_path"], p, sha256(_read(p)).hexdigest(), True))
+            except (OSError, ValueError, TypeError, KeyError):
                 self.unresolved = True
         if tool in ("fr_import_file_dataset", "fr_import_excel"):
             from .file_datasets import _path

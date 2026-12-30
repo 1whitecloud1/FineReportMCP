@@ -1,6 +1,6 @@
 {
   "name": "finereport-mcp",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "schema_version": "1.0.0",
   "platform_write": false,
   "resources": [
@@ -390,6 +390,23 @@
         "status",
         "truncated",
         "warn_count"
+      ]
+    },
+    "fr_check_fvs_consistency": {
+      "input_sha256": "7c78ad0b500b6748b41793d302019226dd6b567ee0e04905f3480c67fad5c4dd",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "checks",
+        "independent",
+        "passed",
+        "revision",
+        "schema_version",
+        "scope",
+        "source_sha256",
+        "source_viewlet",
+        "status"
       ]
     },
     "fr_check_online_connection": {
@@ -1317,6 +1334,31 @@
       ],
       "input_sha256_110": "01781ade9371dbb253e0453ae36dab4ce00736481f47b6207d69305d01c0dc2b"
     },
+    "fr_fit_fvs_table": {
+      "input_sha256": "0e44e5ae0f53943df69f7e3b8c442269bd69bcb76178b83ef8ca7829503f3a24",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "bytes_written",
+        "change_set",
+        "changed",
+        "changed_entries",
+        "dry_run",
+        "next_action",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "removed_entries",
+        "schema_version",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "table",
+        "validation",
+        "warnings"
+      ]
+    },
     "fr_generate_acceptance_cases": {
       "input_sha256": "158916ac79dca35deef5c4e379c4487edf78c8bfa92ab152565f33ffcb12d9a1",
       "stability": "experimental",
@@ -1487,6 +1529,28 @@
         "row_count",
         "schema_version",
         "sheets",
+        "source_sha256",
+        "source_viewlet",
+        "status",
+        "validation",
+        "warnings"
+      ]
+    },
+    "fr_import_fvs_snapshots": {
+      "input_sha256": "007717472242231aacdbaddae06394e959b2c25fa41356b8d72db92a1479679f",
+      "stability": "stable",
+      "legacy": false,
+      "since_018": false,
+      "output_fields": [
+        "change_set",
+        "dry_run",
+        "file_index",
+        "ok",
+        "output_viewlet",
+        "preview",
+        "roundtrip",
+        "schema_version",
+        "snapshots",
         "source_sha256",
         "source_viewlet",
         "status",
@@ -2753,9 +2817,11 @@
       "legacy": false,
       "since_018": false,
       "output_fields": [
+        "evidence_report",
         "metrics",
         "pages",
         "preview",
+        "quality",
         "review",
         "risks",
         "schema_version",
@@ -2838,8 +2904,10 @@
       "legacy": false,
       "since_018": false,
       "output_fields": [
+        "assessments",
         "cases",
         "checked_cases",
+        "evidence_report",
         "findings",
         "independent",
         "matched_cases",
@@ -3830,12 +3898,14 @@
       "output_fields": [
         "business",
         "complete",
+        "evidence_report",
         "failures",
         "interaction",
         "kpis",
         "metrics",
         "passed",
         "preview",
+        "quality",
         "reason",
         "risks",
         "schema_version",

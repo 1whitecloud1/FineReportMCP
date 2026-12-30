@@ -105,6 +105,8 @@ class Analysis:
         self._load(expected or {})
         self._inspect()
         self._links()
+        from .fvs_quality import inspect
+        inspect(self)
         if not self.charts and not self.tables:
             self.flag('FV00',{},'未找到可验证的原生数据组件','UNKNOWN')
 
@@ -140,6 +142,9 @@ class Analysis:
             self.comparisons.append(dict(dataset=ds,source='embedded',expected=len(rows),
                                          actual=len(actual) if actual is not None else None,matched=match))
             if not match:
+                if actual is not None:
+                    self.comparisons[-1].update(different_rows=sum(any(a.get(k)!=v for k,v in e.items()) for a,e in zip(actual,rows)),
+                        positions=[i for i,(a,e) in enumerate(zip(actual,rows),1) if any(a.get(k)!=v for k,v in e.items())][:20])
                 self.flag('FV02',{},'实际快照与登记的预期行数、字段、顺序或值不符',dataset=ds)
 
     def _inspect(self):

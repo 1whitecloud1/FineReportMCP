@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 
 from .config import Settings
+from .fvs_evidence import attach
 from .examples import extract, reference, status
 from .form_acceptance import _digest, _path
 from .input_checks import InputIssue
@@ -60,6 +61,14 @@ def _visual(viewlet,params,width,height,expected,digest,actor=None):
         if image.width*image.height>16_000_000 or image.width<width or image.height<height:
             raise ValueError('invalid size')
         deviation=round(ImageStat.Stat(image.convert('L').resize((192,108))).stddev[0],2)
+        if actor and hasattr(actor,'runs'):
+            from .fvs_quality import pixels
+            actor.quality=pixels(image,actor.runs,actor.model)
+            for issue in ('obscured_text','low_contrast','clipped_titles','table_overflow','tiny_text'):
+                if actor.quality[issue]:
+                    actor.errors.append(issue)
+            if actor.quality['truncated'] or actor.quality['unmeasured'] or not actor.quality['samples']:
+                actor.unknown.append('text_coverage_incomplete')
         data=shot['visual_metrics']
         rendered=deviation>2 and not data['error'] and (data['texts']>=2 or data['plots']>0)
         problems=[k for k in ('tiny','clipped','overflow','error') if data[k]]
@@ -98,7 +107,7 @@ def fr_review_visual(viewlet: str, capture: bool=False, width: int=1920, height:
         report['reason']='先处理静态阻断，再执行真实预览。'
     if sha256(path.read_bytes()).hexdigest()!=digest:
         raise InputIssue('P002 预览期间文件有变化，请重新核对')
-    return report
+    return attach(report) if capture and board else report
 
 
 def _validate(plan):
@@ -126,13 +135,24 @@ def _validate(plan):
         if not fvs and set(item)&{'widget','role'}:
             raise ValueError('CPT 需按 sheet、block 和 coord 配置')
     for case in plan['cases']:
-        if (not isinstance(case,dict) or set(case)-{'params','rows','visible','datasets'} or not isinstance(case.get('params',{}),dict)
+        if (not isinstance(case,dict) or set(case)-{'params','rows','visible','datasets','rules','reference','defaults'} or not isinstance(case.get('params',{}),dict)
                 or not isinstance(case.get('visible'),list) or not case['visible']
                 or not all(isinstance(v,str) and v.strip() for v in case['visible'])):
             raise ValueError('每个用例必须声明 visible 预期可见文字和可选 params')
         if not fvs and (not isinstance(case.get('rows'),list) or not case['rows'] or
                         not all(isinstance(row,list) and row and all(isinstance(x,str) for x in row) for row in case['rows'])):
             raise ValueError('CPT 必须登记独立预期 CSV 完整文本行 rows')
+        if set(case)&{'rules','reference','defaults'}:
+            if not fvs or not case.get('datasets'):
+                raise ValueError('联动首屏和跨表规则需要 FVS 独立 datasets 快照')
+            defaults=case.get('defaults',{})
+            if not isinstance(defaults,dict) or not all(isinstance(k,str) and k.strip() and isinstance(v,str) and v.strip() for k,v in defaults.items()):
+                raise ValueError('defaults 需参数名和首屏文字')
+            if 'rules' in case or 'reference' in case:
+                from .fvs_consistency import validate
+                validate(case.get('rules'),case.get('reference'))
+                if any(r['kind']=='changed' for r in case['rules']):
+                    raise ValueError('换数差异请用 fr_check_fvs_consistency，独立验收请登记换数后的预期')
         if 'datasets' in case:
             if not fvs:
                 raise ValueError('登记数据快照只适用于 FVS')
@@ -200,7 +220,7 @@ def _bindings(path,doc,b):
 
 
 def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dict:
-    """按阅卷人用 pin-transfer 登记的陌生任务核对目标绑定、功能、公式与视觉要求。runtime=true 实际预览。FVS 每例用 datasets 登记绑定列的独立有序快照，检查首屏、指标与原生联动，缺证据不计运行分。"""
+    """按阅卷人用 pin-transfer 登记的陌生任务核对目标绑定、功能、公式与视觉要求。runtime=true 实际预览。FVS 每例用 datasets 登记绑定列的独立有序快照，首屏默认取源分类第一行或用 defaults 明确指定，可用 rules、reference 追加跨表规则，检查首屏、指标与原生联动，缺证据不计运行分。"""
     from .server import fr_validate_template
     from .grid_engine import to_a1
     from .storage import is_formula
@@ -245,6 +265,7 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
         sizes=audit.get('design_review',{}).get('font_sizes',[])
         check(bool(sizes) and all((s.get('minimum') or 0)>=plan['min_font'] for s in sizes),'font')
     models=[]
+    assessments=[]
     if b:
         from .fvs_business import Analysis
         from .fvs_runtime import run
@@ -258,6 +279,39 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
             required.update((link['dataset'],link['field']) for link in analysis.links)
             missing=[dict(dataset=ds,field=col) for ds,col in sorted(required)
                      if col not in snapshots.get(ds,{}).get('columns',[])]
+            from .fvs_consistency import evaluate
+            from .fvs_business import text
+            checks=[]
+            if snapshots:
+                defaults=case.get('defaults',{})
+                names={link['param'] for link in analysis.links}
+                check(set(defaults)<=names,'declared_defaults_'+str(i))
+                for j,link in enumerate(analysis.links,1):
+                    param=link['param']
+                    table=snapshots.get(link['source_dataset'],{})
+                    fields=table.get('columns',[])
+                    # Ordered independent rows supply the default unless explicitly overridden.
+                    expected=defaults.get(param)
+                    if expected is None and table.get('rows') and link['source'] in fields:
+                        expected=text(table['rows'][0][fields.index(link['source'])])
+                    if expected is not None:
+                        match=bool(expected) and link['default']==expected and expected in link['keys']
+                        check(match,f'default_{i}_{j}')
+                        if not match:
+                            analysis.flag('FV58',link['dst'],'模板默认值不符合独立首屏。核对排名、并列排序或 cases[].defaults')
+                        else:
+                            link['default']=expected
+                if case.get('rules'):
+                    checks=evaluate(analysis,case['rules'],case.get('reference'))
+                    for c in checks:
+                        check(c['status']=='passed',f"rule_{i}_{c['index']+1}")
+                check(not any(entry.get('hide') or entry.get('opacity',100)==0 for entry in analysis.g.widgets.values()
+                              if entry['name'] in {x['widget'] for x in plan['bindings']}),'visible_bindings_'+str(i))
+                # An override can never be the sole evidence of the initial selection.
+                if names.intersection(case.get('params',{})):
+                    check(any(not names.intersection(other.get('params',{})) and other.get('datasets')
+                              for other in plan['cases']),'unforced_initial_'+str(i))
+            assessments.append(dict(findings=analysis.issues,checks=checks,missing_columns=missing[:100]))
             models.append((analysis,missing))
     results=[]
     if runtime and not findings:
@@ -271,7 +325,7 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
                     break
                 screen=run(rel,analysis,digest,click=bool(analysis.links),params=params,visible=case['visible'])
                 result={k:screen[k] for k in ('preview','interaction','steps','kpis','failures','unverified',
-                        'metrics','risks','reason','screenshot_path','screenshot_sha256') if k in screen}
+                        'quality','metrics','risks','reason','screenshot_path','screenshot_sha256') if k in screen}
                 result.update(visual=screen['verified'],complete=screen.get('complete',False))
             else:
                 screen=_visual(rel,params,1920,1080,case['visible'],digest)
@@ -289,10 +343,15 @@ def fr_score_transfer(viewlet: str, profile_id: str, runtime: bool=False) -> dic
     static_score=round(50*(len(checked)-len(findings))/len(checked),2)
     complete=len(results)==len(plan['cases']) and all(x['preview']=='captured' and x.get('complete',True) for x in results)
     runtime_score=round(50*sum(x['passed'] for x in results)/len(plan['cases']),2) if complete else None
-    return dict(passed=passed,static_passed=not findings,profile_id=profile_id,profile_sha256=item['sha256'],
+    if b and findings:
+        static_score=0
+    if b and complete and not passed:
+        runtime_score=0
+    out=dict(passed=passed,static_passed=not findings,profile_id=profile_id,profile_sha256=item['sha256'],
                 independent=True,static_score=static_score,static_max=50,runtime_score=runtime_score,runtime_max=50,
-                total_score=round(static_score+runtime_score,2) if complete else None,
+                total_score=round(static_score+runtime_score,2) if complete and (not b or passed) else None,
                 static_checks=len(checked),checked_cases=len(results),
                 source_sha256=digest,findings=findings,cases=results,total_cases=len(plan['cases']),
                 matched_cases=sum(x['passed'] for x in results),status='passed' if passed else 'blocked' if findings else 'runtime_failed' if complete else 'runtime_unverified',
                 scope='仅核验登记项。FVS 核对快照、实际首屏和支持的分类点击及明细翻页。未核对数据库提交或每个图形的像素值。')
+    return attach(dict(out,assessments=assessments)) if b else out
